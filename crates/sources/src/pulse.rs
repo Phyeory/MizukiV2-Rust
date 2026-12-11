@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::http::{Pacer, get_json};
+use crate::http::Pacer;
 use crate::{f, s};
 
 pub const BASE: &str = "https://api.geckoterminal.com/api/v2";
@@ -14,7 +14,7 @@ pub const NETWORK: &str = "solana";
 pub const PUMPSWAP_DEX: &str = "pumpswap";
 
 /// One discovered pool.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct PulsePool {
     pub mint: String,
     pub pool: String,
@@ -95,10 +95,18 @@ pub fn parse_pools(payload: &Value, source: &str, max_age_seconds: f64, now: f64
 }
 
 static PACER: Pacer = Pacer::new(Duration::from_secs(2));
+static LAST_STATUS: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+
+/// HTTP status of the most recent GeckoTerminal call (429: back off).
+pub fn last_status() -> u16 {
+    LAST_STATUS.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 async fn get(path: &str, q: &[(&str, &str)]) -> Option<Value> {
     PACER.wait().await;
-    get_json(&format!("{BASE}{path}"), q, Duration::from_secs(15)).await
+    let (status, body) = crate::http::get_json_status(&format!("{BASE}{path}"), q, Duration::from_secs(15)).await;
+    LAST_STATUS.store(status, std::sync::atomic::Ordering::Relaxed);
+    body
 }
 
 fn now() -> f64 {

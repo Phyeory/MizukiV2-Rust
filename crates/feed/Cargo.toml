@@ -1,0 +1,23 @@
+[package]
+name = "feed"
+description = "Autofeed: pulse discovery, market gates, screens and the candidate queue that feeds live sessions."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+store.workspace = true
+sources.workspace = true
+screen.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "3"

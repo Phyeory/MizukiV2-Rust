@@ -21,13 +21,22 @@ pub fn client() -> &'static reqwest::Client {
 
 /// GET → JSON (None on any failure or non-200).
 pub async fn get_json(url: &str, query: &[(&str, &str)], timeout: Duration) -> Option<Value> {
-    let r = client().get(url).query(query).header("Accept", "application/json").timeout(timeout).send().await.ok()?;
+    get_json_status(url, query, timeout).await.1
+}
+
+/// GET → (HTTP status, JSON body when 200 and parseable); status 0 when
+/// the request itself failed.
+pub async fn get_json_status(url: &str, query: &[(&str, &str)], timeout: Duration) -> (u16, Option<Value>) {
+    let Ok(r) = client().get(url).query(query).header("Accept", "application/json").timeout(timeout).send().await else {
+        return (0, None);
+    };
+    let status = r.status().as_u16();
     if !r.status().is_success() {
-        tracing::debug!("GET {url} -> {}", r.status());
-        return None;
+        tracing::debug!("GET {url} -> {status}");
+        return (status, None);
     }
-    let text = r.text().await.ok()?;
-    serde_json::from_str(&text).ok()
+    let body = r.text().await.ok().and_then(|t| serde_json::from_str(&t).ok());
+    (status, body)
 }
 
 /// Minimum spacing between calls to one service.

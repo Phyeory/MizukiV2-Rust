@@ -370,6 +370,14 @@ impl RecordingsDb {
     }
 
     /// Chain-fetched candles for `mint` in `[lower, upper)`.
+    /// Mints with a recording started after `cutoff` (Unix seconds).
+    pub fn mints_since(&self, cutoff: f64) -> Result<std::collections::HashSet<String>> {
+        let c = ro(&self.path)?;
+        let mut st = c.prepare("SELECT DISTINCT mint FROM recordings WHERE started_at > ?")?;
+        let rows = st.query_map([cutoff], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn mint_history(&self, mint: &str, lower: f64, upper: f64) -> Result<Vec<Candle>> {
         let c = ro(&self.path)?;
         let mut st = c.prepare(
