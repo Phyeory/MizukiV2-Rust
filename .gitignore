@@ -17,4 +17,5 @@ live_settings.json
 live_logs/
 results/
 v2_results/
+backtest_results/
 *.log

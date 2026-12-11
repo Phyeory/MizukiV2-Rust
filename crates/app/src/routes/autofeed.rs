@@ -21,7 +21,7 @@ use crate::state::{AUTOFEED_MAX_PENDING_SPAWNS, AppState};
 pub fn routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/autofeed/status", get(status))
-        .route("/api/autofeed/config", post(config))
+        .route("/api/autofeed/config", get(get_config).post(config))
         .route("/api/autofeed/start", post(start))
         .route("/api/autofeed/stop", post(stop))
         .route("/api/autofeed/tune_now", post(tune_now))
@@ -48,6 +48,12 @@ async fn status(State(app): AppState_) -> Response {
 
 fn without_enabled(b: &Map<String, Value>) -> Map<String, Value> {
     b.iter().filter(|(k, _)| k.as_str() != "enabled").map(|(k, v)| (k.clone(), v.clone())).collect()
+}
+
+/// Current config and the frozen defaults (the dashboard form is built
+/// from these).
+async fn get_config(State(app): AppState_) -> Response {
+    ok(json!({"config": app.autofeed.config(), "defaults": feed::AutofeedConfig::default()}))
 }
 
 /// Hot-update config keys; `enabled` is only changed by start/stop.

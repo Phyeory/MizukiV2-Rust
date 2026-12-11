@@ -69,6 +69,7 @@ async fn engine_defaults_cover_both_engines() {
     assert_eq!(v["default_version"], 2);
     assert!(v["engines"]["1"].as_object().is_some_and(|m| !m.is_empty()));
     assert!(v["engines"]["2"].as_object().is_some_and(|m| !m.is_empty()));
+    assert_eq!(v["costs"]["buy_size_sol"], 0.1);
     let (st, _) = call(&e.app, Method::GET, "/api/engine/defaults?version=9", None).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
 }
@@ -179,6 +180,8 @@ async fn live_and_autofeed_status_when_idle() {
     let (st, v) = call(&e.app, Method::POST, "/api/autofeed/config", Some(json!({"enabled": true, "max_concurrent_feed": 7}))).await;
     assert_eq!(st, StatusCode::OK, "{v}");
     assert_eq!(e.app.session_cap(), 7);
+    let (_, v) = call(&e.app, Method::GET, "/api/autofeed/config", None).await;
+    assert_eq!((v["config"]["max_concurrent_feed"].as_i64(), v["defaults"]["max_concurrent_feed"].as_i64()), (Some(7), Some(20)));
     assert!(!e.app.autofeed.config().enabled);
 }
 
@@ -218,6 +221,7 @@ async fn live_socket_refusals_are_close_codes() {
     assert_eq!(close_code(&format!("{base}/ws/live/MintX?timeframe=1s")).await.0, 4001);
     assert_eq!(close_code(&format!("{base}/ws/live/MintX?timeframe=7q")).await.0, 4000);
     assert_eq!(close_code(&format!("{base}/ws/newpairs")).await.0, 4004);
+    assert_eq!(close_code(&format!("{base}/ws/live/MintX?attach=1")).await.0, 4004);
     // Key + buy size but the cap is full: 1013 with the reason.
     e.app.keys.set(&bs58::encode([7u8; 32]).into_string()).unwrap();
     let mut m = serde_json::Map::new();

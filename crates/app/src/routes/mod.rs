@@ -81,5 +81,9 @@ async fn engine_defaults(Query(q): Query<VersionQ>) -> Response {
             Err(e) => return err(StatusCode::BAD_REQUEST, e),
         }
     }
-    ok(json!({"default_version": engines::DEFAULT_VERSION, "engines": out}))
+    ok(json!({
+        "default_version": engines::DEFAULT_VERSION,
+        "engines": out,
+        "costs": simulate::Costs::default(),
+    }))
 }

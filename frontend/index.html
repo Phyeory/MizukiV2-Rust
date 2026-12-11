@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MIZUKI ENGINE — Strategy Terminal</title>
+  <meta name="description" content="Solana token charting, recording, backtesting and live execution" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
+  <script type="module" src="/src/main.ts"></script>
+</head>
+
+<!-- Markup only: every form default (engine knobs, tester costs, trade
+     settings, autofeed config) is filled in from the backend at start-up. -->
+
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div id="logo">MIZUKI <span>ENGINE</span></div>
+      <nav id="main-nav">
+        <button class="nav-tab active" data-page="portfolio">Portfolio</button>
+        <button class="nav-tab" data-page="recorder">Record</button>
+        <button class="nav-tab" data-page="viewer">Viewer</button>
+        <button class="nav-tab" data-page="backtest">Backtest</button>
+        <button class="nav-tab" data-page="live-trading">Execution</button>
+      </nav>
+    </header>
+
+    <!-- PORTFOLIO -->
+    <div id="page-portfolio" class="page active">
+      <div class="page-inner">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">Portfolio</h1>
+            <p class="page-subtitle">Balance, open positions, PnL curve and trade history</p>
+          </div>
+          <div class="page-head-side">
+            <span id="pf-wallet-addr" class="pf-wallet-addr"></span>
+            <span id="pf-wallet-bal" class="pf-wallet-bal"></span>
+          </div>
+        </div>
+        <div id="pf-stats-grid" class="bt-stats-grid"></div>
+        <div class="panel pf-pnl-panel">
+          <h3 class="panel-title">Cumulative Realized PnL</h3>
+          <div id="pf-pnl-chart" class="pf-chart"></div>
+        </div>
+        <div class="pf-section">
+          <div class="toolbar-row">
+            <h2 class="section-title">Open Positions</h2>
+            <button id="pf-stop-all-btn" class="btn btn-danger" style="display:none">Stop All</button>
+          </div>
+          <div class="trades-table-wrapper">
+            <table class="trades-table">
+              <thead>
+                <tr><th>Token</th><th>Size (SOL)</th><th>Tokens</th><th>Entry Price</th><th>Last Price</th>
+                  <th>Unrealized PnL</th><th>Opened</th><th>Entry Reason</th><th></th></tr>
+              </thead>
+              <tbody id="pf-positions-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="pf-section">
+          <h2 class="section-title">Trade History</h2>
+          <div class="trades-table-wrapper pf-history-table">
+            <table class="trades-table">
+              <thead>
+                <tr><th>Token</th><th>Exit Time</th><th>Entry Price</th><th>Exit Price</th>
+                  <th title="Backtest-basis model PnL">Model PnL</th><th>PnL %</th>
+                  <th title="Realized swap cash: SOL received minus SOL spent">Cash PnL</th><th>Exit Reason</th><th>TX</th></tr>
+              </thead>
+              <tbody id="pf-trades-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RECORDER -->
+    <div id="page-recorder" class="page">
+      <div class="page-inner">
+        <div class="page-head">
+          <h1 class="page-title">Recorder</h1>
+          <p class="page-subtitle">Capture live price action for later backtesting</p>
+        </div>
+        <div class="panel recorder-card">
+          <div class="recorder-form">
+            <div class="form-group">
+              <label class="form-label" for="rec-mint-input">Token Address</label>
+              <input id="rec-mint-input" type="text" class="form-input" placeholder="pump.fun token address…" autocomplete="off" spellcheck="false" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="rec-tf-select">Timeframe</label>
+              <select id="rec-tf-select" class="form-select">
+                <option value="1s">1s</option><option value="5s">5s</option><option value="15s">15s</option>
+                <option value="1m" selected>1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option>
+              </select>
+            </div>
+            <div class="form-actions"><button id="rec-start-btn" class="btn btn-record">Start Recording</button></div>
+          </div>
+          <div id="rec-status" class="rec-strip hidden">
+            <span class="rec-strip-dot"></span><span class="rec-strip-label">Recording</span>
+            <span id="rec-status-mint" class="rec-strip-mint"></span>
+            <span id="rec-status-tf" class="rec-card-badge"></span>
+            <span id="rec-status-candles" class="rec-strip-meta"></span>
+          </div>
+        </div>
+        <div class="recordings-section">
+          <h2 class="section-title">Saved Recordings</h2>
+          <div id="recordings-list" class="recordings-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEWER -->
+    <div id="page-viewer" class="page">
+      <div class="page-inner">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">Viewer</h1>
+            <p class="page-subtitle">Inspect saved recordings</p>
+          </div>
+          <div class="page-head-side">
+            <button id="viewer-cleanup-btn" class="btn btn-danger">Clean Up</button>
+            <button id="viewer-fix-stale-btn" class="btn btn-secondary">Fix Stale</button>
+          </div>
+        </div>
+        <div id="viewer-select-area"><div id="viewer-recordings-list" class="recordings-grid"></div></div>
+        <div id="viewer-chart-area" class="hidden">
+          <div class="viewer-header">
+            <div class="viewer-meta">
+              <span id="viewer-token-name" class="viewer-meta-name"></span>
+              <span id="viewer-token-symbol" class="viewer-meta-symbol"></span>
+              <span id="viewer-meta-tf" class="viewer-meta-badge"></span>
+              <span id="viewer-meta-candles" class="viewer-meta-badge"></span>
+            </div>
+            <button id="viewer-back-btn" class="btn btn-secondary">← Back to list</button>
+          </div>
+          <div id="viewer-chart" class="viewer-chart-container"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BACKTEST -->
+    <div id="page-backtest" class="page">
+      <div class="page-inner">
+        <div class="page-head">
+          <h1 class="page-title">Backtester</h1>
+          <p class="page-subtitle">Run the strategy engine on saved price data</p>
+        </div>
+        <div id="bt-controls" class="panel">
+          <div class="bt-form">
+            <div class="form-group">
+              <label class="form-label" for="bt-recordings-db">Recordings DB</label>
+              <select id="bt-recordings-db" class="form-select">
+                <option value="unseen">Unseen DB — live + holdout</option>
+                <option value="original">Original DB — paper tapes</option>
+              </select>
+              <span id="bt-db-hint" class="form-hint">—</span>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="bt-recording-select">Select Recording</label>
+              <select id="bt-recording-select" class="form-select"></select>
+            </div>
+            <div class="form-actions">
+              <button id="bt-run-btn" class="btn btn-primary">Run Backtest</button>
+              <button id="bt-run-all-btn" class="btn btn-secondary">Run All</button>
+              <button id="bt-run-last-night-btn" class="btn btn-secondary">Batch · Last Night</button>
+              <button id="bt-run-last-12h-btn" class="btn btn-secondary">Batch · Last 12h</button>
+              <button id="bt-run-last-7d-btn" class="btn btn-secondary">Batch · Last 7 Days</button>
+              <button id="bt-params-btn" class="btn btn-secondary">Parameters</button>
+            </div>
+          </div>
+          <div id="bt-progress" class="hidden">
+            <div class="progress-bar"><div class="progress-fill" style="width:100%"></div></div>
+            <span id="bt-progress-label" class="progress-label">Running…</span>
+          </div>
+        </div>
+        <div id="backtests-section" class="backtests-section">
+          <div class="toolbar-row">
+            <h2 class="section-title">Saved Backtests</h2>
+            <button id="bt-delete-all-btn" class="btn btn-danger">Delete All</button>
+          </div>
+          <div id="backtests-list" class="backtests-grid"></div>
+        </div>
+        <div id="bt-result-area" class="hidden">
+          <div class="bt-result-header">
+            <div class="bt-result-meta">
+              <span id="bt-result-name" class="bt-result-name"></span>
+              <span id="bt-result-tf" class="viewer-meta-badge"></span>
+            </div>
+            <button id="bt-result-back-btn" class="btn btn-secondary">← Back</button>
+          </div>
+          <div id="bt-stats-grid" class="bt-stats-grid"></div>
+          <div id="bt-chart" class="viewer-chart-container"></div>
+          <div class="bt-trades-section">
+            <h3 class="section-title">Trade Log</h3>
+            <div class="trades-table-wrapper">
+              <table class="trades-table">
+                <thead>
+                  <tr><th>#</th><th>Entry Time</th><th>Entry Price</th><th>Exit Time</th><th>Exit Price</th>
+                    <th>PnL SOL</th><th>PnL %</th><th>Entry Reason</th><th>Exit Reason</th></tr>
+                </thead>
+                <tbody id="bt-trades-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- EXECUTION -->
+    <div id="page-live-trading" class="page">
+      <div class="page-inner">
+        <div class="page-head">
+          <h1 class="page-title">Execution</h1>
+          <p class="page-subtitle">Real on-chain trading — same pipeline as the backtester</p>
+        </div>
+        <div class="panel lt-deck">
+          <div class="deck-zone">
+            <div class="lt-wallet-row">
+              <div class="lt-wallet-status">
+                <div id="lt-wallet-dot" class="dot error"></div>
+                <span id="lt-wallet-label">Wallet not connected</span>
+                <span id="lt-wallet-addr" class="lt-wallet-addr"></span>
+                <span id="lt-wallet-bal" class="lt-wallet-bal"></span>
+              </div>
+              <div class="lt-key-row">
+                <input id="lt-private-key" type="password" class="form-input" placeholder="Base58 private key…" autocomplete="off" spellcheck="false" />
+                <button id="lt-connect-btn" class="btn btn-primary">Set Wallet</button>
+              </div>
+            </div>
+            <div class="micro-note">The key is sent once to your local backend for server-side signing and is not kept in the browser.</div>
+          </div>
+
+          <div class="deck-zone deck-stats" id="lt-session-card" style="display:none">
+            <div class="bt-stat"><span class="bt-stat-label" title="Backtest-basis model PnL — comparable to batch backtests">Model PnL</span><span class="bt-stat-value" id="lts-pnl"></span></div>
+            <div class="bt-stat"><span class="bt-stat-label" title="Realized swap cash minus chain fees (ATA rent excluded)">Wallet Δ</span><span class="bt-stat-value" id="lts-wallet"></span></div>
+            <div class="bt-stat"><span class="bt-stat-label">Unrealized</span><span class="bt-stat-value" id="lts-upnl"></span></div>
+            <div class="bt-stat"><span class="bt-stat-label">Win Rate</span><span class="bt-stat-value" id="lts-wr"></span></div>
+            <div class="bt-stat"><span class="bt-stat-label">Trades</span><span class="bt-stat-value" id="lts-trades"></span></div>
+            <div class="bt-stat"><span class="bt-stat-label">Tokens</span><span class="bt-stat-value" id="lts-tokens"></span></div>
+          </div>
+
+          <div class="deck-zone">
+            <h3 class="panel-title">Trading Configuration</h3>
+            <div class="lt-config-grid">
+              <div class="form-group">
+                <label class="form-label" for="lt-buy-size">Buy Size (SOL)</label>
+                <input id="lt-buy-size" type="number" class="form-input" step="0.01" min="0.001" placeholder="required" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="lt-buy-slippage">Buy Slippage (%)</label>
+                <input id="lt-buy-slippage" type="number" class="form-input" step="1" min="0" max="100" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="lt-slippage">Sell Slippage (%)</label>
+                <input id="lt-slippage" type="number" class="form-input" step="0.5" min="0" max="90" title="Retry groups escalate from this value" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="lt-priority-fee">Priority Fee (µ-lamports/CU)</label>
+                <input id="lt-priority-fee" type="number" class="form-input" step="10000" min="0" />
+                <span id="lt-priority-fee-sol" class="form-hint"></span>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="lt-timeframe">Timeframe</label>
+                <select id="lt-timeframe" class="form-select">
+                  <option value="1s" selected>1s</option><option value="5s">5s</option><option value="15s">15s</option>
+                  <option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Engine <span style="font-weight:400;opacity:.6">(click = primary, ctrl/⌘-click = fleet)</span></label>
+                <div class="engine-ver-toggle engine-ver-toggle-sm" id="lt-engine-toggle"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="deck-zone">
+            <div class="lt-add-row">
+              <input id="lt-token-input" type="text" class="form-input" placeholder="Token address to start live trading…" autocomplete="off" spellcheck="false" />
+              <button id="lt-add-btn" class="btn btn-record" disabled>Start Trading</button>
+              <button id="lt-stop-all-btn" class="btn btn-danger" style="display:none">Stop All</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" id="lt-autofeed-card">
+          <div class="af-head">
+            <h3 class="panel-title">AutoFeed · pulse</h3>
+            <label class="af-switch" title="Requires the backend wallet key">
+              <input type="checkbox" id="af-toggle" disabled />
+              <span class="af-slider"></span>
+            </label>
+          </div>
+          <div class="af-statusline">
+            <span id="af-status-dot" class="dot error"></span>
+            <span id="af-status-text">Connecting…</span>
+            <span id="af-cli-status" class="af-cli"></span>
+          </div>
+          <div class="af-tune">
+            <div class="af-tune-head">
+              <span class="af-tune-label">⚙ Market conditions</span>
+              <button class="btn btn-secondary btn-xs" id="af-tune-now">Tune now</button>
+              <button class="btn btn-secondary btn-xs" id="af-settings-toggle">Settings</button>
+            </div>
+            <div class="af-tune-conds" id="af-tune-conds">— no conditions yet —</div>
+            <div class="af-tune-gates" id="af-tune-gates">—</div>
+          </div>
+          <div class="af-settings hidden" id="af-settings">
+            <div id="af-form" class="af-form-grid"></div>
+            <div class="af-actions"><button class="btn btn-primary" id="af-save-config">Save Settings</button></div>
+          </div>
+          <div class="af-stats">
+            <div><div class="af-stat-label">Total Seen</div><div class="af-stat-value" id="af-stat-seen">0</div></div>
+            <div><div class="af-stat-label">Total Fed</div><div class="af-stat-value" id="af-stat-fed">0</div></div>
+            <div><div class="af-stat-label">Active Tracked</div><div class="af-stat-value" id="af-stat-tracked">0</div></div>
+            <div><div class="af-stat-label">Last Poll</div><div class="af-stat-value" id="af-stat-lastpoll">—</div></div>
+            <div><div class="af-stat-label">Starting</div><div class="af-stat-value" id="af-stat-pending">0</div></div>
+            <div><div class="af-stat-label">Screen Rejects</div><div class="af-stat-value" id="af-stat-screen-rejects">0</div></div>
+          </div>
+          <div id="af-screen-summary" class="af-preview" style="margin-top:6px"></div>
+          <h4 class="af-subhead">Recent Candidates</h4>
+          <div id="af-candidates" class="af-cand-list"></div>
+        </div>
+
+        <div class="lt-traders-section">
+          <h2 class="section-title">Active Traders</h2>
+          <div id="lt-traders-grid" class="lt-traders-grid"></div>
+        </div>
+
+        <div class="lt-history-section">
+          <h2 class="section-title">Session Trades</h2>
+          <div class="trades-table-wrapper">
+            <table class="trades-table">
+              <thead>
+                <tr><th>#</th><th>Token</th><th>Action</th><th>Time</th><th>Price</th><th>PnL SOL</th><th>PnL %</th><th>TX</th><th>Status</th></tr>
+              </thead>
+              <tbody id="lt-trades-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Parameters modal: engine knobs + tester costs, generated from backend defaults -->
+    <div id="settings-modal" class="hidden">
+      <div class="settings-content">
+        <div class="settings-header">
+          <h2>Strategy Parameters <span id="settings-engine-badge" class="engine-badge"></span></h2>
+          <div class="settings-head-tools">
+            <div class="engine-ver-toggle engine-ver-toggle-sm" id="settings-engine-toggle"></div>
+            <button id="close-settings">&times;</button>
+          </div>
+        </div>
+        <div class="settings-body" id="settings-form"></div>
+        <div class="settings-rule"></div>
+        <div class="settings-header settings-header-plain"><h2>Tester Costs</h2></div>
+        <div class="settings-body settings-body-plain" id="tester-form"></div>
+        <div class="settings-footer"><button id="apply-settings-btn" type="button">Apply</button></div>
+      </div>
+    </div>
+  </div>
+</body>
+
+</html>

@@ -3,7 +3,8 @@
 //! session cap, 1011 creation failed) so browsers see the reason.
 //!
 //! * `/ws/{mint}` — paper chart: candles + a forward-tested engine.
-//! * `/ws/live/{mint}` — attach to (or start) the mint's live session.
+//! * `/ws/live/{mint}` — attach to (or start) the mint's live session;
+//!   `attach=1` only attaches (4004 when none is running).
 //! * `/ws/autofeed` — autofeed candidates and session starts.
 //!
 //! The live socket takes no private key: the backend key is set through
@@ -166,6 +167,12 @@ async fn live_socket(mut ws: WebSocket, app: Arc<AppState>, input: String, q: Ha
     let tf = q.get("timeframe").cloned().unwrap_or_else(|| "1s".into());
     if Timeframe::parse(&tf).is_none() {
         return close(ws, 4000, "Unknown timeframe").await;
+    }
+    // Viewers re-attaching (reconnects, page reloads) must never start a
+    // fresh session for a mint whose session has ended.
+    let attach_only = q.get("attach").is_some_and(|v| v == "1" || v == "true");
+    if attach_only && app.active_session(&input).is_none() {
+        return close(ws, 4004, "No running session for this mint").await;
     }
     let mut req = CreateReq::new(&input);
     req.timeframe = tf;
