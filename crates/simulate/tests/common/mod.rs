@@ -1,5 +1,6 @@
 //! Golden-fixture loading shared by the parity tests.
 
+// Shared by several test binaries; each uses a subset (dead_code).
 #![allow(clippy::unwrap_used, dead_code)]
 
 use std::path::PathBuf;

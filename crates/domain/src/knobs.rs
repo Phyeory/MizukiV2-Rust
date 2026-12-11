@@ -93,6 +93,8 @@ macro_rules! knobs {
             }
         }
 
+        // Macro-generated for every knob struct; not every struct uses every
+        // accessor (e.g. KEYS only feeds the contract tests of some).
         #[allow(dead_code)]
         impl $name {
             pub const KEYS: &'static [&'static str] = &[ $( stringify!($field) ),* ];
