@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use chain::swaps::{self, Print};
+use chain::swaps;
 use chain::{RpcClient, WSOL_MINT};
 use domain::Candle;
 use serde_json::{Value, json};
@@ -30,11 +30,14 @@ pub fn bounds(before: f64, lookback: f64) -> Option<(i64, i64)> {
         .then(|| ((before - lookback).ceil() as i64, before.min(now()).floor() as i64))
 }
 
-struct Scan<'a> {
-    rpc: &'a RpcClient,
-    deadline: Instant,
-    lower: i64,
-    upper: i64,
+/// One bounded walk over an account's signatures inside `[lower, upper)`.
+pub struct Scan<'a> {
+    pub rpc: &'a RpcClient,
+    pub deadline: Instant,
+    pub lower: i64,
+    pub upper: i64,
+    /// Newest in-window signatures to fetch at most.
+    pub max_sigs: usize,
 }
 
 impl Scan<'_> {
@@ -43,11 +46,13 @@ impl Scan<'_> {
         tokio::time::timeout(left, self.rpc.call(method, params)).await.ok()?.ok()
     }
 
-    /// Prints of one account's in-window history; `None` when the scan
-    /// produced no usable data.
-    async fn account<F>(&self, account: &str, parse: F) -> Option<Vec<Print>>
+    /// Parsed in-window transactions of one account, oldest first; `None`
+    /// when the scan produced no usable data.  `parse` sees every fetched
+    /// transaction whose block time is inside the window.
+    pub async fn account<T, F>(&self, account: &str, parse: F) -> Option<Vec<T>>
     where
-        F: Fn(&Value) -> Option<Print> + Sync,
+        T: Clone,
+        F: Fn(&Value) -> Option<T> + Sync,
     {
         let (lower, upper) = (self.lower, self.upper);
         let mut sigs: Vec<String> = Vec::new();
@@ -79,8 +84,8 @@ impl Scan<'_> {
             if bad {
                 break;
             }
-            if sigs.len() >= MAX_SIGS {
-                sigs.truncate(MAX_SIGS);
+            if sigs.len() >= self.max_sigs {
+                sigs.truncate(self.max_sigs);
                 complete = true;
                 break;
             }
@@ -113,22 +118,19 @@ impl Scan<'_> {
                     let p = json!([sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 1, "commitment": "finalized"}]);
                     if let Some(tx) = self.call("getTransaction", p).await.filter(|t| t["blockTime"].is_i64()) {
                         let bt = tx["blockTime"].as_i64().unwrap_or(0);
-                        let print = (lower <= bt && bt < upper).then(|| parse(&tx)).flatten();
-                        return Some(print);
+                        return Some((lower <= bt && bt < upper).then(|| parse(&tx)).flatten());
                     }
                     tokio::time::sleep(Duration::from_millis(250 * u64::from(attempt + 1))).await;
                 }
                 None
             }
         });
-        let results: Vec<Option<Option<Print>>> = futures_util::future::join_all(grabs).await;
+        let results: Vec<Option<Option<T>>> = futures_util::future::join_all(grabs).await;
         let keep = results.iter().position(Option::is_none).unwrap_or(results.len());
-        if keep < results.len() && keep == 0 {
+        if keep == 0 && !results.is_empty() {
             return None;
         }
-        let mut prints: Vec<Print> = results[..keep].iter().rev().filter_map(|r| r.clone().flatten()).collect();
-        prints.retain(|p| lower <= p.time && p.time < upper);
-        Some(prints)
+        Some(results[..keep].iter().rev().filter_map(|r| r.clone().flatten()).collect())
     }
 }
 
@@ -140,7 +142,7 @@ pub async fn fetch(mint: &str, before: f64, lookback: f64, timeout: Duration, v_
         return Vec::new();
     }
     let rpc = RpcClient::public();
-    let scan = Scan { rpc: &rpc, deadline: Instant::now() + timeout, lower, upper };
+    let scan = Scan { rpc: &rpc, deadline: Instant::now() + timeout, lower, upper, max_sigs: MAX_SIGS };
 
     // Pool surface: prefer a WSOL-quoted PumpSwap pair, else the deepest one.
     let is_pump = |p: &Value| !s(&p["pairAddress"]).is_empty() && p["dexId"].as_str().unwrap_or("pumpswap") == "pumpswap";

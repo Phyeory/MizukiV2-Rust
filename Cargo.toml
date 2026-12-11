@@ -11,6 +11,7 @@ members = [
     "crates/backtest",
     "crates/chain",
     "crates/sources",
+    "crates/screen",
 ]
 
 [workspace.package]
@@ -54,6 +55,7 @@ calibration = { path = "crates/calibration" }
 backtest = { path = "crates/backtest" }
 chain = { path = "crates/chain" }
 sources = { path = "crates/sources" }
+screen = { path = "crates/screen" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

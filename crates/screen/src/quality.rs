@@ -1,0 +1,198 @@
+//! Pre-feed trade-flow quality: read the candidate's recent PumpSwap swaps
+//! from the chain and reject mechanical markets (thin tape, dust farming,
+//! too few actors, one wallet supplying the volume) before a session opens.
+//! Price direction is deliberately not a reason here.
+
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+use chain::swaps::{self, Side};
+use chain::{RpcClient, WSOL_MINT};
+use domain::numeric::{median, py_round, py_sum};
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+use sources::history::Scan;
+use sources::{dexscreener, f, s};
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct QualityConfig {
+    pub enabled: bool,
+    pub max_swaps: usize,
+    pub lookback_seconds: f64,
+    pub timeout_seconds: f64,
+    pub min_swaps: usize,
+    pub min_unique_traders: usize,
+    pub min_median_trade_sol: f64,
+    pub dust_threshold_sol: f64,
+    pub max_dust_share: f64,
+    pub max_top_wallet_volume_share: f64,
+}
+
+impl Default for QualityConfig {
+    fn default() -> Self {
+        QualityConfig {
+            enabled: true,
+            max_swaps: 200,
+            lookback_seconds: 600.0,
+            timeout_seconds: 20.0,
+            min_swaps: 20,
+            min_unique_traders: 15,
+            min_median_trade_sol: 0.005,
+            dust_threshold_sol: 0.005,
+            max_dust_share: 0.60,
+            max_top_wallet_volume_share: 0.65,
+        }
+    }
+}
+
+/// `verdict`: pass | reject | unavailable.
+#[derive(Debug, Clone, Serialize)]
+pub struct QualityVerdict {
+    pub mint: String,
+    pub verdict: String,
+    pub reasons: Vec<String>,
+    pub metrics: Map<String, Value>,
+    pub source: String,
+}
+
+impl QualityVerdict {
+    fn new(mint: &str) -> Self {
+        QualityVerdict { mint: mint.into(), verdict: "unavailable".into(), reasons: Vec::new(), metrics: Map::new(), source: "chain".into() }
+    }
+
+    fn unavailable(mint: &str, reason: &str) -> Self {
+        QualityVerdict { reasons: vec![reason.into()], ..Self::new(mint) }
+    }
+}
+
+/// One normalised pool swap.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+pub struct Swap {
+    #[serde(default)]
+    pub time: f64,
+    #[serde(default)]
+    pub price: f64,
+    #[serde(default)]
+    pub sol: f64,
+    #[serde(default)]
+    pub side: String,
+    #[serde(default)]
+    pub trader: String,
+}
+
+/// Classify normalised pool swaps.
+pub fn evaluate_trades(trades: &[Swap], cfg: &QualityConfig, mint: &str) -> QualityVerdict {
+    let mut v = QualityVerdict::new(mint);
+    if trades.is_empty() {
+        v.reasons = vec!["no_trade_data".into()];
+        return v;
+    }
+    let valid: Vec<&Swap> = trades.iter().filter(|t| t.sol > 0.0).collect();
+    let n = valid.len();
+    v.metrics.insert("swaps".into(), json!(n));
+    if n < cfg.min_swaps {
+        v.verdict = "reject".into();
+        v.reasons = vec![format!("thin_tape_{n}")];
+        return v;
+    }
+    let amounts: Vec<f64> = valid.iter().map(|t| t.sol).collect();
+    let total = py_sum(amounts.iter().copied());
+    let med = median(&amounts);
+    let dust = amounts.iter().filter(|a| **a < cfg.dust_threshold_sol).count() as f64 / n as f64;
+    let mut per_wallet: HashMap<&str, f64> = HashMap::new();
+    for t in &valid {
+        if !t.trader.is_empty() {
+            *per_wallet.entry(t.trader.as_str()).or_insert(0.0) += t.sol;
+        }
+    }
+    let unique = per_wallet.len();
+    let top_wallet = if total > 0.0 { per_wallet.values().copied().fold(0.0, f64::max) / total } else { 0.0 };
+    let buy = py_sum(valid.iter().filter(|t| t.side == "buy").map(|t| t.sol));
+    let first = valid.iter().fold(valid[0], |a, b| if b.time < a.time { b } else { a });
+    let last = valid.iter().fold(valid[0], |a, b| if b.time > a.time { b } else { a });
+    let (p0, p1) = (first.price, last.price);
+    let m = &mut v.metrics;
+    m.insert("volume_sol".into(), json!(py_round(total, 6)));
+    m.insert("buy_volume_sol".into(), json!(py_round(buy, 6)));
+    m.insert("sell_volume_sol".into(), json!(py_round(total - buy, 6)));
+    m.insert("median_trade_sol".into(), json!(py_round(med, 8)));
+    m.insert("dust_share".into(), json!(py_round(dust, 6)));
+    m.insert("unique_traders".into(), json!(unique));
+    m.insert("top_wallet_volume_share".into(), json!(py_round(top_wallet, 6)));
+    m.insert("window_seconds".into(), json!(((last.time - first.time) as i64).max(0)));
+    m.insert("price_change_pct".into(), if p0 > 0.0 { json!(py_round((p1 / p0 - 1.0) * 100.0, 4)) } else { Value::Null });
+
+    if dust > cfg.max_dust_share && med < cfg.min_median_trade_sol {
+        v.reasons.push(format!("dust_farm_{:.0}pct_med{med:.5}", dust * 100.0));
+    }
+    if unique < cfg.min_unique_traders {
+        v.reasons.push(format!("single_actor_tape_{unique}wallets"));
+    }
+    if top_wallet > cfg.max_top_wallet_volume_share {
+        v.reasons.push(format!("wallet_volume_control_{:.0}pct", top_wallet * 100.0));
+    }
+    v.verdict = (if v.reasons.is_empty() { "pass" } else { "reject" }).into();
+    v
+}
+
+/// Lexicographically first signer (the taker of a normal PumpSwap swap).
+fn signer(tx: &Value) -> String {
+    let mut signers: Vec<&str> = tx["transaction"]["message"]["accountKeys"]
+        .as_array()
+        .map(|keys| keys.iter().filter(|k| k["signer"] == true).filter_map(|k| k["pubkey"].as_str()).filter(|s| !s.is_empty()).collect())
+        .unwrap_or_default();
+    signers.sort_unstable();
+    signers.first().map_or_else(String::new, |s| (*s).to_string())
+}
+
+fn now() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
+}
+
+/// Read the newest in-window pool swaps and judge them.  Nothing is
+/// persisted (the full calibration walk still runs at session creation).
+pub async fn probe(mint: &str, cfg: &QualityConfig) -> QualityVerdict {
+    if !cfg.enabled {
+        return QualityVerdict { verdict: "pass".into(), source: "disabled".into(), ..QualityVerdict::new(mint) };
+    }
+    let pairs = dexscreener::pairs_by_mints(&[mint.to_string()]).await.remove(mint).unwrap_or_default();
+    let pumps: Vec<&Value> = pairs.iter().filter(|p| p["dexId"] == "pumpswap" && !s(&p["pairAddress"]).is_empty()).collect();
+    let pair = pumps
+        .iter()
+        .find(|p| p["quoteToken"]["address"] == WSOL_MINT)
+        .or_else(|| pumps.iter().max_by(|a, b| f(&a["liquidity"]["usd"]).total_cmp(&f(&b["liquidity"]["usd"]))));
+    let Some(pair) = pair else { return QualityVerdict::unavailable(mint, "no_pumpswap_pair") };
+    let quote_mint = s(&pair["quoteToken"]["address"]);
+    let mut q2s = 1.0;
+    if quote_mint != WSOL_MINT {
+        let (pn, pu) = (f(&pair["priceNative"]), f(&pair["priceUsd"]));
+        let quote_usd = if pn > 0.0 && pu > 0.0 { pu / pn } else { 0.0 };
+        let sol = sources::solusd::spot().await;
+        q2s = if quote_usd > 0.0 && sol > 0.0 { quote_usd / sol } else { 0.0 };
+        if q2s <= 0.0 {
+            return QualityVerdict::unavailable(mint, "no_quote_sol_price");
+        }
+    }
+    if quote_mint.is_empty() {
+        return QualityVerdict::unavailable(mint, "no_pumpswap_pair");
+    }
+    let Some((lower, upper)) = sources::history::bounds(now(), cfg.lookback_seconds) else {
+        return QualityVerdict::unavailable(mint, "no_trade_data");
+    };
+    let rpc = RpcClient::public();
+    let scan = Scan { rpc: &rpc, deadline: Instant::now() + Duration::from_secs_f64(cfg.timeout_seconds), lower, upper, max_sigs: cfg.max_swaps };
+    let parse = |tx: &Value| {
+        swaps::parse_pool_swap(tx, mint, &quote_mint, q2s, 0.0).map(|p| Swap {
+            time: p.time as f64,
+            price: p.price,
+            sol: p.sol,
+            side: (if p.side == Side::Buy { "buy" } else { "sell" }).into(),
+            trader: signer(tx),
+        })
+    };
+    match scan.account(&s(&pair["pairAddress"]), parse).await {
+        Some(trades) if !trades.is_empty() => evaluate_trades(&trades, cfg, mint),
+        _ => QualityVerdict::unavailable(mint, "no_trade_data"),
+    }
+}

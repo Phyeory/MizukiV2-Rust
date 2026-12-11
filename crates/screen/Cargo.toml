@@ -1,0 +1,25 @@
+[package]
+name = "screen"
+description = "Candidate screens: on-chain holder forensics, trade-flow quality, tape integrity."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+domain.workspace = true
+store.workspace = true
+chain.workspace = true
+sources.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+flate2.workspace = true
