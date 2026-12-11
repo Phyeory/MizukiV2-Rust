@@ -76,24 +76,58 @@ impl Candle {
     }
 }
 
-/// A normalised on-chain swap, on the executable SOL basis.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Kind of a feed print.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum TxType {
+    Buy,
+    Sell,
+    /// A price observation without a known side (poll/vault heartbeat).
+    #[default]
+    Update,
+}
+
+/// A normalised feed print, priced on the executable SOL basis.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Trade {
-    /// Unix seconds (fractional allowed).
-    pub timestamp: f64,
-    /// SOL per token on the executable basis.
-    pub price: f64,
-    /// SOL notional of the swap.
-    pub sol_amount: f64,
-    pub is_buy: Option<bool>,
     #[serde(default)]
-    pub pool_sol: f64,
+    pub mint: String,
+    pub tx_type: TxType,
+    /// SOL notional (0 for updates).
+    #[serde(default)]
+    pub sol_amount: f64,
+    #[serde(default)]
+    pub token_amount: f64,
+    /// SOL per token.
+    pub price: f64,
+    /// Unix seconds (fractional).
+    pub timestamp: f64,
+    #[serde(default)]
+    pub trader: String,
+    #[serde(default)]
+    pub tx_hash: String,
+    #[serde(default)]
+    pub market_cap_sol: f64,
+    /// 0 when the feed does not know it.
     #[serde(default)]
     pub market_cap_usd: f64,
+    /// Polled / heartbeat observation rather than a real swap.
     #[serde(default)]
-    pub signer: String,
+    pub synthetic: bool,
     #[serde(default)]
-    pub signature: String,
+    pub pool_sol: f64,
+}
+
+impl Trade {
+    /// Buy/sell for volume attribution (`None` for updates and synthetic
+    /// observations).
+    pub fn is_buy(&self) -> Option<bool> {
+        match (self.synthetic, self.tx_type) {
+            (false, TxType::Buy) => Some(true),
+            (false, TxType::Sell) => Some(false),
+            _ => None,
+        }
+    }
 }
 
 /// A dev/insider/whale wallet trade (holder-flow channel).

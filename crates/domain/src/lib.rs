@@ -1,5 +1,6 @@
 //! Pure domain types shared by every crate.  No I/O lives here.
 
+pub mod aggregate;
 pub mod engine;
 pub mod knobs;
 pub mod market;
@@ -12,4 +13,5 @@ pub use engine::{
     V2Snapshot,
 };
 pub use knobs::{Knob, ParamMap};
-pub use market::{Candle, HolderFlowEvent, Tick, Trade};
+pub use aggregate::{CandleAggregator, Timeframe};
+pub use market::{Candle, HolderFlowEvent, Tick, Trade, TxType};
