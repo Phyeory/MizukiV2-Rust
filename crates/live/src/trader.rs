@@ -255,6 +255,35 @@ impl Trader {
         }
     }
 
+    pub fn no_motion_stopped(&self) -> bool {
+        self.book().no_motion_stop
+    }
+
+    /// No position, nothing pending, no swap running.
+    pub fn is_flat(&self) -> bool {
+        let b = self.book();
+        let (pb, pe) = b.has_pending();
+        b.current.is_none() && !pb && !pe && !b.swap_in_flight
+    }
+
+    /// `(current trade, last price)` for status views.
+    pub fn position(&self) -> (Option<crate::LiveTrade>, f64) {
+        let b = self.book();
+        (b.current.clone(), b.last_price)
+    }
+
+    pub fn stats_json(&self) -> Value {
+        self.book().stats.to_json()
+    }
+
+    pub fn trade_count(&self) -> usize {
+        self.book().history.len()
+    }
+
+    pub fn cached_sol_balance(&self) -> f64 {
+        self.wallet().sol
+    }
+
     pub fn stop_requested(&self) -> bool {
         let b = self.book();
         b.mcap_stop || b.no_motion_stop

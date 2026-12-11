@@ -89,12 +89,18 @@ pub const SETTINGS_KEYS: [&str; 4] = ["buy_size", "buy_slippage_bps", "sell_slip
 pub struct LiveSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub buy_size: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub buy_slippage_bps: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sell_slippage_bps: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub priority_fee_microlamports: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "int_opt")]
+    pub buy_slippage_bps: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "int_opt")]
+    pub sell_slippage_bps: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "int_opt")]
+    pub priority_fee_microlamports: Option<i64>,
+}
+
+/// Integer settings, tolerating `3000.0` in hand-edited files.
+fn int_opt<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<i64>, D::Error> {
+    let v: Option<f64> = Option::deserialize(d)?;
+    Ok(v.map(|x| x.trunc() as i64))
 }
 
 impl LiveSettings {
@@ -103,9 +109,9 @@ impl LiveSettings {
         let d = TradeSettings::default();
         TradeSettings {
             buy_size_sol: buy_size,
-            slippage_bps: self.sell_slippage_bps.map_or(d.slippage_bps, |v| v.max(0.0) as u32),
-            buy_slippage_bps: self.buy_slippage_bps.map_or(d.buy_slippage_bps, |v| v.max(0.0) as u32),
-            priority_fee: self.priority_fee_microlamports.map_or(d.priority_fee, |v| v.max(0.0) as u64),
+            slippage_bps: self.sell_slippage_bps.map_or(d.slippage_bps, |v| v.max(0) as u32),
+            buy_slippage_bps: self.buy_slippage_bps.map_or(d.buy_slippage_bps, |v| v.max(0) as u32),
+            priority_fee: self.priority_fee_microlamports.map_or(d.priority_fee, |v| v.max(0) as u64),
             skip_simulation: d.skip_simulation,
         }
     }
@@ -157,6 +163,7 @@ impl SettingsStore {
                 if !(0.0..=hi).contains(&v) {
                     return Err(SettingsError::Invalid(format!("{key} must be between 0 and {hi}")));
                 }
+                let v = v as i64;
                 match key {
                     "buy_slippage_bps" => out.buy_slippage_bps = Some(v),
                     "sell_slippage_bps" => out.sell_slippage_bps = Some(v),
