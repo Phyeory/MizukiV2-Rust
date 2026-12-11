@@ -1,0 +1,24 @@
+[package]
+name = "calibration"
+description = "Tick-0 V2 calibration ladder: cache → same-mint history → (live) chain fetch → population → defaults."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+domain.workspace = true
+engine-v2.workspace = true
+store.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+hex.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+flate2.workspace = true
+
+[lints]
+workspace = true

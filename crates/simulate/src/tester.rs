@@ -141,6 +141,18 @@ impl ForwardTester {
         }
     }
 
+    /// Research overlay: explicit latencies (> 0) replace the engine's
+    /// delay knobs; an explicit exit latency defers every exit class.
+    pub fn override_latency(&mut self, entry_seconds: f64, exit_seconds: f64) {
+        if entry_seconds > 0.0 {
+            self.policy.entry_delay_seconds = entry_seconds;
+        }
+        if exit_seconds > 0.0 {
+            self.policy.exit_delay_seconds = exit_seconds;
+            self.policy.exit_delay_armed_only = false;
+        }
+    }
+
     fn fees(&self) -> f64 {
         self.costs.priority_fee + self.costs.bribe_fee
     }

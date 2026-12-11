@@ -6,6 +6,9 @@ members = [
     "crates/engine-v2",
     "crates/engines",
     "crates/simulate",
+    "crates/store",
+    "crates/calibration",
+    "crates/backtest",
 ]
 
 [workspace.package]
@@ -20,12 +23,24 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
 anyhow = "1"
 tracing = "0.1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+rayon = "1"
+clap = { version = "4", features = ["derive", "env"] }
+flate2 = "1"
+sha1 = "0.10"
+hex = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+libm = "0.2"
+tempfile = "3"
 
 domain = { path = "crates/domain" }
 engine-v1 = { path = "crates/engine-v1" }
 engine-v2 = { path = "crates/engine-v2" }
 engines = { path = "crates/engines" }
 simulate = { path = "crates/simulate" }
+store = { path = "crates/store" }
+calibration = { path = "crates/calibration" }
+backtest = { path = "crates/backtest" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

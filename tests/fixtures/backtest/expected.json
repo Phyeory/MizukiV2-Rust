@@ -1,0 +1,655 @@
+[
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0
+  },
+  "recording_id": 33,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "mint_history",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0
+  },
+  "recording_id": 34,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "mint_history",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0
+  },
+  "recording_id": 35,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "mint_history",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0
+  },
+  "recording_id": 36,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "mint_history",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0
+  },
+  "recording_id": 38,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "mint_history",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0
+  },
+  "recording_id": 39,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "mint_history",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0
+  },
+  "recording_id": 40,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "mint_history",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0
+  },
+  "recording_id": 41,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "mint_history",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0
+  },
+  "recording_id": 240,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "mint_history",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0
+  },
+  "recording_id": 241,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "mint_history",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0,
+   "v2_mintcal_enable": 0
+  },
+  "recording_id": 33,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "population",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0,
+   "v2_mintcal_enable": 0
+  },
+  "recording_id": 34,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "population",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0,
+   "v2_mintcal_enable": 0
+  },
+  "recording_id": 35,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "population",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0,
+   "v2_mintcal_enable": 0
+  },
+  "recording_id": 36,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0087769710059533,
+   "total_trades": 1,
+   "winning_trades": 1,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.008876971005953374,
+   "total_fees_paid": 0.0002,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0087769710059533,
+   "win_rate": 100.0
+  },
+  "source": "population",
+  "trades": [
+   {
+    "entry_time": 1796273204,
+    "exit_time": 1796273515,
+    "entry_price": 3.1291161133377643e-06,
+    "exit_price": 3.4100159595747105e-06,
+    "exit_reason": "rate_split_flip:armed",
+    "entry_reason": "buy_exhaustion",
+    "pnl_sol": 0.008877,
+    "pnl_pct": 8.877
+   }
+  ]
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0,
+   "v2_mintcal_enable": 0
+  },
+  "recording_id": 38,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "population",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0,
+   "v2_mintcal_enable": 0
+  },
+  "recording_id": 39,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 0.9968063089666805,
+   "total_trades": 1,
+   "winning_trades": 0,
+   "losing_trades": 1,
+   "total_pnl_sol": -0.003093691033319468,
+   "total_fees_paid": 0.0002,
+   "max_drawdown_pct": 0.3193691033319457,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "population",
+  "trades": [
+   {
+    "entry_time": 1796273427,
+    "exit_time": 1796273428,
+    "entry_price": 6.573565390925003e-07,
+    "exit_price": 6.37677315324749e-07,
+    "exit_reason": "reversal_exit",
+    "entry_reason": "buy_reversal",
+    "pnl_sol": -0.003094,
+    "pnl_pct": -3.0937
+   }
+  ]
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0,
+   "v2_mintcal_enable": 0
+  },
+  "recording_id": 40,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "population",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0,
+   "v2_mintcal_enable": 0
+  },
+  "recording_id": 41,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "population",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0,
+   "v2_mintcal_enable": 0
+  },
+  "recording_id": 240,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": "population",
+  "trades": []
+ },
+ {
+  "version": 2,
+  "params": {
+   "v2_exit_delay_seconds": 0,
+   "v2_mintcal_enable": 0
+  },
+  "recording_id": 241,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0040976116290725,
+   "total_trades": 1,
+   "winning_trades": 1,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.004197611629072395,
+   "total_fees_paid": 0.0002,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0040976116290725,
+   "win_rate": 100.0
+  },
+  "source": "population",
+  "trades": [
+   {
+    "entry_time": 1796848823,
+    "exit_time": 1796849323,
+    "entry_price": 1.2622539603439725e-06,
+    "exit_price": 1.316500733332142e-06,
+    "exit_reason": "gain_retrace",
+    "entry_reason": "buy_reversal",
+    "pnl_sol": 0.004198,
+    "pnl_pct": 4.1976
+   }
+  ]
+ },
+ {
+  "version": 1,
+  "params": {},
+  "recording_id": 33,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": null,
+  "trades": []
+ },
+ {
+  "version": 1,
+  "params": {},
+  "recording_id": 34,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": null,
+  "trades": []
+ },
+ {
+  "version": 1,
+  "params": {},
+  "recording_id": 35,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": null,
+  "trades": []
+ },
+ {
+  "version": 1,
+  "params": {},
+  "recording_id": 36,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": null,
+  "trades": []
+ },
+ {
+  "version": 1,
+  "params": {},
+  "recording_id": 38,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": null,
+  "trades": []
+ },
+ {
+  "version": 1,
+  "params": {},
+  "recording_id": 39,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": null,
+  "trades": []
+ },
+ {
+  "version": 1,
+  "params": {},
+  "recording_id": 40,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": null,
+  "trades": []
+ },
+ {
+  "version": 1,
+  "params": {},
+  "recording_id": 41,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": null,
+  "trades": []
+ },
+ {
+  "version": 1,
+  "params": {},
+  "recording_id": 240,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": null,
+  "trades": []
+ },
+ {
+  "version": 1,
+  "params": {},
+  "recording_id": 241,
+  "stats": {
+   "starting_balance": 1.0,
+   "current_balance": 1.0,
+   "total_trades": 0,
+   "winning_trades": 0,
+   "losing_trades": 0,
+   "total_pnl_sol": 0.0,
+   "total_fees_paid": 0.0,
+   "max_drawdown_pct": 0.0,
+   "peak_balance": 1.0,
+   "win_rate": 0.0
+  },
+  "source": null,
+  "trades": []
+ }
+]
