@@ -1,0 +1,39 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/domain",
+    "crates/engine-v2",
+    "crates/simulate",
+]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+
+domain = { path = "crates/domain" }
+engine-v1 = { path = "crates/engine-v1" }
+engine-v2 = { path = "crates/engine-v2" }
+engines = { path = "crates/engines" }
+simulate = { path = "crates/simulate" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+
+[profile.release]
+debug = 1
+
+[profile.test]
+opt-level = 2
