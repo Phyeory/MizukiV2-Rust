@@ -362,6 +362,19 @@ impl Engine for V2Engine {
         self.percoin.as_ref().map(PerCoin::log).unwrap_or_default()
     }
 
+    fn warmup_candles(&self) -> u64 {
+        self.warmup / 4
+    }
+
+    fn holder_flow_exit(&self, now: i64) -> Option<String> {
+        let cfg = self.cfg();
+        if cfg.v2_holder_flow_exit_enable <= 0.0 {
+            return None;
+        }
+        let window = cfg.v2_holder_flow_exit_window_seconds as i64;
+        self.holder_flow.recent_dev_sell(now.max(self.time), window, cfg).map(|e| format!("dev_sell_exit:{}", short_wallet(&e.wallet)))
+    }
+
     fn version(&self) -> u8 {
         2
     }

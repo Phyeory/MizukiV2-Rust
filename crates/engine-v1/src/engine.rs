@@ -471,6 +471,10 @@ impl Engine for V1Engine {
         Vec::new()
     }
 
+    fn warmup_candles(&self) -> u64 {
+        self.cfg.warmup.max(0.0) as u64
+    }
+
     fn version(&self) -> u8 {
         1
     }

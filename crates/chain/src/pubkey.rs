@@ -59,6 +59,7 @@ impl Pubkey {
 }
 
 pub const TOKEN_PROGRAM: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+pub const TOKEN_2022_PROGRAM: &str = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 pub const ATA_PROGRAM: &str = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 
 fn key(s: &str) -> Pubkey {
@@ -73,7 +74,12 @@ pub fn bonding_curve(mint: &str) -> Option<Pubkey> {
 
 /// Associated token account of `owner` for `mint` (classic token program).
 pub fn associated_token_account(owner: &Pubkey, mint: &Pubkey) -> Option<Pubkey> {
-    Pubkey::find_program_address(&[&owner.0, &key(TOKEN_PROGRAM).0, &mint.0], &key(ATA_PROGRAM)).map(|p| p.0)
+    associated_token_account_for(owner, mint, TOKEN_PROGRAM)
+}
+
+/// Associated token account of `owner` for `mint` under `token_program`.
+pub fn associated_token_account_for(owner: &Pubkey, mint: &Pubkey, token_program: &str) -> Option<Pubkey> {
+    Pubkey::find_program_address(&[&owner.0, &key(token_program).0, &mint.0], &key(ATA_PROGRAM)).map(|p| p.0)
 }
 
 #[cfg(test)]

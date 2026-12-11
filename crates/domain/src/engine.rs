@@ -171,4 +171,14 @@ pub trait Engine: Send {
     /// Per-coin online recalibration attempts so far (JSON audit rows).
     fn calibration_log(&self) -> Vec<serde_json::Value>;
     fn version(&self) -> u8;
+    /// Completed candles before live trading may act on signals.
+    fn warmup_candles(&self) -> u64 {
+        100
+    }
+    /// Live only: the exit reason when a qualifying dev/insider sell landed
+    /// inside the exit window ending at `max(now, last state time)`; the
+    /// trader fires it without waiting for the next state.
+    fn holder_flow_exit(&self, _now: i64) -> Option<String> {
+        None
+    }
 }
