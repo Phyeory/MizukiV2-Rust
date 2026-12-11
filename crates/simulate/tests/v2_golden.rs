@@ -41,7 +41,6 @@ fn run(v: &Value) -> Run {
 
 const TRACE_KEYS: [&str; 6] = ["mu", "h", "E_star", "P_up", "trend_confidence", "sigma_t"];
 
-
 /// First state whose trace differs beyond `tol`, with a description.
 fn first_divergence(v: &Value, r: &Run, tol: f64) -> Option<String> {
     let tr = &v["trace"];

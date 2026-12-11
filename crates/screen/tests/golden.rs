@@ -29,7 +29,9 @@ fn same(a: &Value, b: &Value) -> bool {
             let (x, y) = (x.as_f64().unwrap(), y.as_f64().unwrap());
             x == y || (x - y).abs() <= 1e-12 * x.abs().max(y.abs())
         }
-        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| same(v, w))),
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| same(v, w)))
+        }
         (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(v, w)| same(v, w)),
         _ => a == b,
     }
@@ -46,16 +48,30 @@ fn holder_verdicts_match_python() {
     for (i, c) in exp["holders"].as_array().unwrap().iter().enumerate() {
         let holders: Vec<Holder> = serde_json::from_value(c["holders"].clone()).unwrap();
         let cfg: ScreenConfig = serde_json::from_value(c["cfg"].clone()).unwrap();
-        let ev = evaluate_holders(&holders, c["creator"].as_str().unwrap(), &cfg, c["age"].as_f64(), c["total"].as_i64().unwrap());
+        let ev = evaluate_holders(
+            &holders,
+            c["creator"].as_str().unwrap(),
+            &cfg,
+            c["age"].as_f64(),
+            c["total"].as_i64().unwrap(),
+        );
         let ok = ev.verdict == c["verdict"]
             && serde_json::to_value(&ev.reasons).unwrap() == c["reasons"]
             && same(&Value::Object(ev.metrics.clone()), &c["metrics"])
             && same(&serde_json::json!(ev.score), &c["score"]);
         if !ok {
-            bad.push(format!("case {i}: rust {} {:?} {} {:?}\n  python {} {} {} {}", ev.verdict, ev.reasons, ev.score, ev.metrics, c["verdict"], c["reasons"], c["score"], c["metrics"]));
+            bad.push(format!(
+                "case {i}: rust {} {:?} {} {:?}\n  python {} {} {} {}",
+                ev.verdict, ev.reasons, ev.score, ev.metrics, c["verdict"], c["reasons"], c["score"], c["metrics"]
+            ));
         }
     }
-    assert!(bad.is_empty(), "{} mismatches:\n{}", bad.len(), bad.iter().take(5).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{} mismatches:\n{}",
+        bad.len(),
+        bad.iter().take(5).cloned().collect::<Vec<_>>().join("\n")
+    );
 }
 
 #[test]
@@ -67,7 +83,12 @@ fn trade_flow_verdicts_match_python() {
         let v = evaluate_trades(&trades, &cfg, "M");
         assert_eq!(v.verdict, c["verdict"].as_str().unwrap(), "case {i}");
         assert_eq!(serde_json::to_value(&v.reasons).unwrap(), c["reasons"], "case {i}");
-        assert!(same(&Value::Object(v.metrics.clone()), &c["metrics"]), "case {i}: {:?} vs {}", v.metrics, c["metrics"]);
+        assert!(
+            same(&Value::Object(v.metrics.clone()), &c["metrics"]),
+            "case {i}: {:?} vs {}",
+            v.metrics,
+            c["metrics"]
+        );
     }
 }
 

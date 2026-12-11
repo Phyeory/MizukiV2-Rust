@@ -4,10 +4,23 @@
 
 use domain::{Candle, HolderFlowEvent};
 use serde_json::json;
-use store::{BacktestDb, CandleResult, DataPaths, FeedDb, FeedEvent, NewBacktest, RecordingsCorpus, RecordingsDb, StoredTrade};
+use store::{
+    BacktestDb, CandleResult, DataPaths, FeedDb, FeedEvent, NewBacktest, RecordingsCorpus, RecordingsDb, StoredTrade,
+};
 
 fn candle(time: i64, close: f64) -> Candle {
-    Candle { time, open: 1.0, high: 2.0, low: 0.5, close, volume: 3.0, buy_volume: 2.0, sell_volume: 1.0, pool_sol: 30.0, market_cap_usd: 5000.0 }
+    Candle {
+        time,
+        open: 1.0,
+        high: 2.0,
+        low: 0.5,
+        close,
+        volume: 3.0,
+        buy_volume: 2.0,
+        sell_volume: 1.0,
+        pool_sol: 30.0,
+        market_cap_usd: 5000.0,
+    }
 }
 
 #[test]
@@ -25,7 +38,14 @@ fn recordings_dedup_latest_row_per_bucket() {
     db.upsert_candle(id, &candle(11, 1.4)).unwrap();
     assert_eq!(db.candles(id, false).unwrap()[1].close, 1.4);
 
-    let ev = HolderFlowEvent { time: 10, wallet: "W".into(), tag: "dev".into(), side: "sell".into(), amount_usd: 500.0, ..Default::default() };
+    let ev = HolderFlowEvent {
+        time: 10,
+        wallet: "W".into(),
+        tag: "dev".into(),
+        side: "sell".into(),
+        amount_usd: 500.0,
+        ..Default::default()
+    };
     let eid = db.insert_holder_flow(id, &ev).unwrap();
     assert_eq!(db.holder_flow(id, Some(5), None).unwrap(), vec![ev.clone()]);
     assert_eq!(db.holder_flow_since(id, eid - 1, 10).unwrap()[0].0, eid);
@@ -44,13 +64,26 @@ fn backtest_roundtrip() {
     let db = BacktestDb::new(dir.path().join("bt.db"));
     db.init().unwrap();
     let stats = json!({"total_trades": 1, "win_rate": 100.0, "total_pnl_sol": 0.01, "max_drawdown_pct": 0.0, "current_balance": 1.01});
-    let trades = [StoredTrade { entry_time: Some(5), exit_reason: "tp_v2".into(), entry_params: json!({"regime": "trend"}), ..Default::default() }];
+    let trades = [StoredTrade {
+        entry_time: Some(5),
+        exit_reason: "tp_v2".into(),
+        entry_params: json!({"regime": "trend"}),
+        ..Default::default()
+    }];
     let candles = [CandleResult { time: 5, regime: "trend".into(), ..Default::default() }];
     let id = db
         .create(&NewBacktest {
-            recording_id: 7, mint: "M", token_name: "", token_symbol: "S", timeframe: "1s",
-            engine_params: &json!({"x": 1}), stats: &stats, candles: &candles, trades: &trades,
-            batch_id: Some("b1"), recordings_db: "unseen",
+            recording_id: 7,
+            mint: "M",
+            token_name: "",
+            token_symbol: "S",
+            timeframe: "1s",
+            engine_params: &json!({"x": 1}),
+            stats: &stats,
+            candles: &candles,
+            trades: &trades,
+            batch_id: Some("b1"),
+            recordings_db: "unseen",
         })
         .unwrap();
     let got = db.get(id).unwrap().unwrap();
@@ -67,7 +100,12 @@ fn feed_events_and_screen_rejects() {
     let db = FeedDb::new(dir.path().join("feed.db"));
     db.init().unwrap();
     let reject = |reason: &str, vector| FeedEvent {
-        mint: "M".into(), source: "autofeed".into(), decision: "rejected".into(), reason: reason.into(), vector, ..Default::default()
+        mint: "M".into(),
+        source: "autofeed".into(),
+        decision: "rejected".into(),
+        reason: reason.into(),
+        vector,
+        ..Default::default()
     };
     db.record_event(&reject("tape:gap", json!({"screen": {}})), Some(100.0)).unwrap();
     db.record_event(&reject("bundle,dev_hold", json!({"screen": {}, "screen_params": {"a": 1}})), Some(90.0)).unwrap();

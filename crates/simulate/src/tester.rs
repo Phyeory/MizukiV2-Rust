@@ -271,14 +271,7 @@ impl ForwardTester {
         Some(Outcome { action: Action::Buy, label: reason, price: exec })
     }
 
-    fn close_long(
-        &mut self,
-        s: &Tick,
-        time: i64,
-        reason: String,
-        raw: f64,
-        snap: Option<Snapshot>,
-    ) -> Option<Outcome> {
+    fn close_long(&mut self, s: &Tick, time: i64, reason: String, raw: f64, snap: Option<Snapshot>) -> Option<Outcome> {
         let mut t = self.current.take()?;
         let fees = self.fees();
         let mut exec = raw * (1.0 - self.costs.slippage_pct / 100.0);
@@ -315,11 +308,7 @@ impl ForwardTester {
         if self.balance > st.peak_balance {
             st.peak_balance = self.balance;
         }
-        let dd = if st.peak_balance > 0.0 {
-            (st.peak_balance - self.balance) / st.peak_balance * 100.0
-        } else {
-            0.0
-        };
+        let dd = if st.peak_balance > 0.0 { (st.peak_balance - self.balance) / st.peak_balance * 100.0 } else { 0.0 };
         if dd > st.max_drawdown_pct {
             st.max_drawdown_pct = dd;
         }

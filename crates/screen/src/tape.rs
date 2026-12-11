@@ -33,7 +33,8 @@ pub const RUG_NOPOOL_SPIKE: f64 = 10.0;
 const WIN_S: f64 = 60.0;
 
 /// Rules that justify stopping a live session.
-pub const LIVE_KILL_REASONS: [&str; 5] = ["rug_pull", "activity_padding", "fixed_size_bot", "mechanical_ladder", "test_fixture"];
+pub const LIVE_KILL_REASONS: [&str; 5] =
+    ["rug_pull", "activity_padding", "fixed_size_bot", "mechanical_ladder", "test_fixture"];
 
 /// Tape metrics (`full` is absent for fewer than 5 priced candles).
 #[derive(Debug, Clone, Default, Serialize)]
@@ -87,7 +88,8 @@ fn modal(values: &[f64]) -> (f64, usize, f64) {
         let key = round9(*v);
         counts.entry((key + 0.0).to_bits()).or_insert((0, i)).0 += 1;
     }
-    let (&bits, &(n, _)) = counts.iter().max_by(|a, b| a.1.0.cmp(&b.1.0).then(b.1.1.cmp(&a.1.1))).unwrap_or((&0, &(0, 0)));
+    let (&bits, &(n, _)) =
+        counts.iter().max_by(|a, b| a.1.0.cmp(&b.1.0).then(b.1.1.cmp(&a.1.1))).unwrap_or((&0, &(0, 0)));
     (f64::from_bits(bits), n, n as f64 / values.len() as f64)
 }
 
@@ -110,7 +112,14 @@ pub fn tape_features(candles: &[Candle]) -> TapeFeatures {
         return f;
     }
     let col = |g: fn(&Candle) -> f64| -> Vec<f64> { rows.iter().map(|c| g(c)).collect() };
-    let (t, hi, lo, cl, v, ps) = (col(|c| c.time as f64), col(|c| c.high), col(|c| c.low), col(|c| c.close), col(|c| c.volume), col(|c| c.pool_sol));
+    let (t, hi, lo, cl, v, ps) = (
+        col(|c| c.time as f64),
+        col(|c| c.high),
+        col(|c| c.low),
+        col(|c| c.close),
+        col(|c| c.volume),
+        col(|c| c.pool_sol),
+    );
     let n = cl.len();
     f.n = n;
     let logc: Vec<f64> = cl.iter().map(|c| c.ln()).collect();

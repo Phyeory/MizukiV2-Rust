@@ -10,7 +10,6 @@
 // as in the reference (`clamp` would not).
 #![allow(clippy::needless_range_loop, clippy::manual_clamp)]
 
-
 pub const L: usize = 5;
 const NSIG: usize = 2 * L + 1;
 
@@ -141,8 +140,7 @@ pub fn predict(mu: &Vec5, sqrt_p: &Mat5, k: &Coefficients, drive: &Drive) -> (Ve
         let mu_new = m * (1.0 - k.lambda_mu * dt) + k.kappa_mu * (phi - drive.bar_phi) * dt;
         let h_new = hv * (1.0 - k.eta * dt) + k.eta * drive.bar_h * dt;
         let phi_new = phi * (1.0 - k.alpha * dt) + k.beta * drive.delta_ratio * dt;
-        let ell_new =
-            ell * (1.0 - k.theta * dt) + k.theta * drive.bar_ell * dt - k.zeta * drive.jump;
+        let ell_new = ell * (1.0 - k.theta * dt) + k.theta * drive.bar_ell * dt - k.zeta * drive.jump;
         let next = [x_new, mu_new, h_new, phi_new, ell_new];
         for d in 0..L {
             y[i][d] = clamp_state(d, next[d]);

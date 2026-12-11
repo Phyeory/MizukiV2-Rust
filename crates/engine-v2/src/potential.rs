@@ -40,12 +40,7 @@ impl MarketPotential {
             max_buffer,
             samples: VecDeque::with_capacity(max_buffer.min(1 << 16)),
             last_time: 0.0,
-            last: Landscape {
-                grid: vec![0.0; n_grid],
-                u: vec![0.0; n_grid],
-                rho: vec![0.0; n_grid],
-                temperature: 0.0,
-            },
+            last: Landscape { grid: vec![0.0; n_grid], u: vec![0.0; n_grid], rho: vec![0.0; n_grid], temperature: 0.0 },
         }
     }
 
@@ -111,11 +106,7 @@ impl MarketPotential {
         let grid: Vec<f64> = (0..g).map(|i| x_t - span + i as f64 * step).collect();
 
         let bandwidth = self.bandwidth();
-        let mut rho = if self.samples.is_empty() {
-            vec![1e-12; g]
-        } else {
-            self.kde(&grid, bandwidth)
-        };
+        let mut rho = if self.samples.is_empty() { vec![1e-12; g] } else { self.kde(&grid, bandwidth) };
         let mut rho_max = 0.0;
         for &r in &rho {
             if r > rho_max {
@@ -128,10 +119,7 @@ impl MarketPotential {
             rho.iter_mut().for_each(|r| *r /= rho_max);
         }
         let temperature = if h_t < 15.0 { h_t.exp() * 0.5 } else { 15.0_f64.exp() * 0.5 };
-        let u = rho
-            .iter()
-            .map(|&r| -temperature * (if r > 1e-12 { r } else { 1e-12 }).ln())
-            .collect();
+        let u = rho.iter().map(|&r| -temperature * (if r > 1e-12 { r } else { 1e-12 }).ln()).collect();
         self.last = Landscape { grid, u, rho, temperature };
     }
 

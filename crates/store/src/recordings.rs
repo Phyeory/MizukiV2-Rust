@@ -8,10 +8,10 @@ use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::Result;
 use crate::basis;
 use crate::conn::{now, ro, rw};
 use crate::paths::RecordingsCorpus;
-use crate::Result;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS recordings (
@@ -243,7 +243,14 @@ impl RecordingsDb {
         Ok(rows.map(|r| r.map(|(i, _, e)| (i, e))).collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
-    pub fn create(&self, mint: &str, timeframe: &str, name: &str, symbol: &str, started_at: Option<f64>) -> Result<i64> {
+    pub fn create(
+        &self,
+        mint: &str,
+        timeframe: &str,
+        name: &str,
+        symbol: &str,
+        started_at: Option<f64>,
+    ) -> Result<i64> {
         let c = rw(&self.path)?;
         c.execute(
             "INSERT INTO recordings (mint, token_name, token_symbol, timeframe, started_at) VALUES (?, ?, ?, ?, ?)",
@@ -401,7 +408,16 @@ impl RecordingsDb {
                  (mint, time, open, high, low, close, volume, buy_volume, sell_volume, pool_sol, source, fetched_at)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'chain', ?)",
                 params![
-                    mint, k.time, k.open, k.high, k.low, k.close, k.volume, k.buy_volume, k.sell_volume, k.pool_sol,
+                    mint,
+                    k.time,
+                    k.open,
+                    k.high,
+                    k.low,
+                    k.close,
+                    k.volume,
+                    k.buy_volume,
+                    k.sell_volume,
+                    k.pool_sol,
                     fetched
                 ],
             )?;

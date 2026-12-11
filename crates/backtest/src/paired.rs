@@ -232,7 +232,8 @@ pub fn render(s: &Comparison) -> String {
     let (b, c, t) = (&s.baseline, &s.candidate, &s.stats);
     let mut o = String::new();
     let bar = "=".repeat(70);
-    let _ = writeln!(o, "\n{bar}\n  PAIRED DIFF  baseline={}   candidate={}\n{bar}", s.labels.baseline, s.labels.candidate);
+    let _ =
+        writeln!(o, "\n{bar}\n  PAIRED DIFF  baseline={}   candidate={}\n{bar}", s.labels.baseline, s.labels.candidate);
     let _ = writeln!(
         o,
         "Tokens traded   baseline={:>4}   candidate={:>4}   common={}",
@@ -253,7 +254,8 @@ pub fn render(s: &Comparison) -> String {
         c.total_pnl_sol,
         c.total_pnl_sol - b.total_pnl_sol
     );
-    let _ = writeln!(o, "Tokens profitable  baseline={:>4}   candidate={:>4}\n", b.tokens_profitable, c.tokens_profitable);
+    let _ =
+        writeln!(o, "Tokens profitable  baseline={:>4}   candidate={:>4}\n", b.tokens_profitable, c.tokens_profitable);
     let _ = writeln!(o, "Δ = candidate − baseline, per-recording paired");
     let _ = writeln!(o, "  Mean Δ PnL:    {:+.6} SOL", s.mean_d_pnl);
     let _ = writeln!(o, "  Median Δ PnL:  {:+.6} SOL", s.median_d_pnl);
@@ -264,7 +266,8 @@ pub fn render(s: &Comparison) -> String {
     );
     let _ = writeln!(o, "  Flips L→W / W→L:              {} / {}\n", s.flipped_l_to_w, s.flipped_w_to_l);
     let _ = writeln!(o, "Statistical tests (paired per-recording)");
-    let _ = writeln!(o, "  Wilcoxon signed-rank (greater):  W={}  p={}", opt(t.wilcoxon_stat), opt(t.wilcoxon_p_greater));
+    let _ =
+        writeln!(o, "  Wilcoxon signed-rank (greater):  W={}  p={}", opt(t.wilcoxon_stat), opt(t.wilcoxon_p_greater));
     let _ = writeln!(o, "  Paired t-test:                    t={}  p={}", opt(t.paired_t_stat), opt(t.paired_t_p));
     let _ = writeln!(o, "  Bootstrap 95% CI of mean Δ PnL:   [{}, {}]", opt(t.ci_low), opt(t.ci_high));
     let _ = writeln!(o, "  McNemar (profitable flip):        p={}\n", opt(t.mcnemar_p));
@@ -277,7 +280,11 @@ pub fn render(s: &Comparison) -> String {
         )
     };
     let _ = writeln!(o, "--- Worst 10 regressions (Δ PnL most negative) ---");
-    let _ = writeln!(o, "{:14} {:>5} {:>9} {:>9} {:>9} {:>5} {:>5}", "sym", "rec", "base_pnl", "cand_pnl", "d_pnl", "base_n", "cand_n");
+    let _ = writeln!(
+        o,
+        "{:14} {:>5} {:>9} {:>9} {:>9} {:>5} {:>5}",
+        "sym", "rec", "base_pnl", "cand_pnl", "d_pnl", "base_n", "cand_n"
+    );
     s.rows.iter().take(10).for_each(|r| {
         let _ = writeln!(o, "{}", line(r));
     });

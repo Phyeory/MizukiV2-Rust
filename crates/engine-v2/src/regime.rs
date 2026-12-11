@@ -45,15 +45,7 @@ impl Regime {
     }
 }
 
-pub fn derive_regime(
-    mu: f64,
-    mu_dot: f64,
-    phi: f64,
-    sigma_t: f64,
-    sigma_phi: f64,
-    alpha: f64,
-    tau: f64,
-) -> Regime {
+pub fn derive_regime(mu: f64, mu_dot: f64, phi: f64, sigma_t: f64, sigma_phi: f64, alpha: f64, tau: f64) -> Regime {
     let mut mu_star = sigma_t / tau.max(1e-9).sqrt();
     let mut phi_star = sigma_phi / alpha.max(1e-9).sqrt();
     if !mu_star.is_finite() {

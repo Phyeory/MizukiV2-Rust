@@ -123,7 +123,8 @@ struct LimitQ {
 async fn history(Query(q): Query<LimitQ>, State(app): AppState_) -> Response {
     let limit = q.limit.unwrap_or(20).clamp(1, 100);
     let root = app.log_root.clone();
-    let sessions = tokio::task::spawn_blocking(move || live::journal::load_sessions(&root, limit)).await.unwrap_or_default();
+    let sessions =
+        tokio::task::spawn_blocking(move || live::journal::load_sessions(&root, limit)).await.unwrap_or_default();
     ok(json!({"count": sessions.len(), "sessions": sessions}))
 }
 
@@ -179,7 +180,8 @@ async fn portfolio(State(app): AppState_) -> Response {
         }));
     }
     let root = app.log_root.clone();
-    let ledger = tokio::task::spawn_blocking(move || live::journal::load_sessions(&root, 100)).await.unwrap_or_default();
+    let ledger =
+        tokio::task::spawn_blocking(move || live::journal::load_sessions(&root, 100)).await.unwrap_or_default();
     for sess in &ledger {
         let mint = sess["token_mint"].as_str().unwrap_or("").to_string();
         seen.insert(mint.clone());
@@ -246,7 +248,9 @@ async fn stop_all(State(app): AppState_) -> Response {
 
 async fn key_status(State(app): AppState_) -> Response {
     let pk = app.keys.pubkey();
-    ok(json!({"connected": pk.is_some(), "pubkey": pk.unwrap_or_default(), "autofeed_running": app.autofeed.is_running()}))
+    ok(
+        json!({"connected": pk.is_some(), "pubkey": pk.unwrap_or_default(), "autofeed_running": app.autofeed.is_running()}),
+    )
 }
 
 /// Set (`{connected: true, private_key}`), re-affirm (`{connected: true}`)

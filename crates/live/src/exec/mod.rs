@@ -102,9 +102,10 @@ impl Trader {
     pub(crate) async fn sign_and_send(self: &Arc<Self>, swap_b64: &str, wait: bool, force_fresh: bool) -> Option<Sent> {
         let mut fresh = self.fresh_blockhash();
         if (force_fresh || fresh.is_none())
-            && let Some(f) = self.refresh_blockhash().await {
-                fresh = Some(f);
-            }
+            && let Some(f) = self.refresh_blockhash().await
+        {
+            fresh = Some(f);
+        }
         let (bh, lvh) = match &fresh {
             Some((b, l)) => (Some(b.as_str()), *l),
             None => (None, None),
@@ -132,21 +133,33 @@ impl Trader {
             }
         };
         self.journal.info(&format!("[BROADCAST OK] sig={sig}  https://solscan.io/tx/{sig}"));
-        if wait
-            && let Err(e) = self.confirm(&sig, CONFIRM_TIMEOUT_S, Some(&signed)).await {
-                self.journal.error(&format!("[TX FAILED ON-CHAIN] sig={sig} error={e}"));
-                return Some(Sent { broadcast_sig: Some(sig), last_valid_height: lvh, signed_b64: signed, error: Some(e), ..Sent::default() });
-            }
+        if wait && let Err(e) = self.confirm(&sig, CONFIRM_TIMEOUT_S, Some(&signed)).await {
+            self.journal.error(&format!("[TX FAILED ON-CHAIN] sig={sig} error={e}"));
+            return Some(Sent {
+                broadcast_sig: Some(sig),
+                last_valid_height: lvh,
+                signed_b64: signed,
+                error: Some(e),
+                ..Sent::default()
+            });
+        }
         Some(Sent { sig: Some(sig), last_valid_height: lvh, signed_b64: signed, ..Sent::default() })
     }
 
     /// Poll a signature until confirmed, failed or `timeout_s`; rebroadcast
     /// the signed transaction every 1.5 s meanwhile.
-    pub(crate) async fn confirm(self: &Arc<Self>, sig: &str, timeout_s: f64, signed: Option<&str>) -> Result<(), String> {
+    pub(crate) async fn confirm(
+        self: &Arc<Self>,
+        sig: &str,
+        timeout_s: f64,
+        signed: Option<&str>,
+    ) -> Result<(), String> {
         let start = now();
         let mut last_bcast = 0.0;
         while now() - start < timeout_s {
-            if let Some(s) = signed.filter(|_| now() - last_bcast >= CONFIRM_REBROADCAST_S && now() - start < CONFIRM_TIMEOUT_S) {
+            if let Some(s) =
+                signed.filter(|_| now() - last_bcast >= CONFIRM_REBROADCAST_S && now() - start < CONFIRM_TIMEOUT_S)
+            {
                 last_bcast = now();
                 let (t, s) = (Arc::clone(self), s.to_string());
                 tokio::spawn(async move {
@@ -216,7 +229,8 @@ impl Trader {
             .iter()
             .filter(|s| s["blockTime"].as_f64().unwrap_or(0.0) >= since - 5.0 && s["err"].is_null())
             .collect();
-        window.sort_by(|a, b| a["blockTime"].as_f64().unwrap_or(0.0).total_cmp(&b["blockTime"].as_f64().unwrap_or(0.0)));
+        window
+            .sort_by(|a, b| a["blockTime"].as_f64().unwrap_or(0.0).total_cmp(&b["blockTime"].as_f64().unwrap_or(0.0)));
         for s in window {
             let Some(sig) = s["signature"].as_str().filter(|g| *g != last) else { continue };
             if let Some((proceeds, fee)) = self.tx_sol_proceeds(sig).await

@@ -192,7 +192,10 @@ pub fn gate_reasons(pair: &Value, w: &WatchFacts, cf: &AutofeedConfig, eff: &Gat
     if cf.pulse_min_unique_traders_1h > 0 && ut > 0 && ut < cf.pulse_min_unique_traders_1h {
         r.push(format!("viewers {ut}"));
     }
-    if w.pumpfun_origin == Some(false) && cf.pulse_direct_pool_min_age_hours > 0.0 && age_min < cf.pulse_direct_pool_min_age_hours * 60.0 {
+    if w.pumpfun_origin == Some(false)
+        && cf.pulse_direct_pool_min_age_hours > 0.0
+        && age_min < cf.pulse_direct_pool_min_age_hours * 60.0
+    {
         r.push(format!("direct_young {:.1}h", age_min / 60.0));
     }
     r
@@ -262,7 +265,10 @@ pub fn to_candidate(raw: &Ready, cf: &AutofeedConfig, eff: &Gates, now: f64) -> 
     if cf.pulse_max_token_age_hours > 0.0 && age_min > cf.pulse_max_token_age_hours * 60.0 {
         return reject("bad_created_at");
     }
-    if raw.pumpfun_origin == Some(false) && cf.pulse_direct_pool_min_age_hours > 0.0 && age_min < cf.pulse_direct_pool_min_age_hours * 60.0 {
+    if raw.pumpfun_origin == Some(false)
+        && cf.pulse_direct_pool_min_age_hours > 0.0
+        && age_min < cf.pulse_direct_pool_min_age_hours * 60.0
+    {
         return reject("direct_pool_too_young");
     }
     if over(cf.max_price_change_1h_pct, p.chg_1h) {
@@ -348,10 +354,25 @@ mod tests {
         let eff = Gates::user(&cf);
         let w = WatchFacts { created_at: now - 3600.0, pumpfun_origin: Some(true), unique_traders_1h: 100 };
         assert!(gate_reasons(&pair(now), &w, &cf, &eff, now).is_empty());
-        let rug = RugFacts { total_holders: 900, creator: "dev".into(), mint_authority: Value::Null, freeze_authority: Value::Null };
-        let ready = Ready { mint: String::new(), pair: pair(now), rug, gecko: json!({"source": "gecko_new_pool"}), pool_owners: vec![], pumpfun_origin: Some(true) };
+        let rug = RugFacts {
+            total_holders: 900,
+            creator: "dev".into(),
+            mint_authority: Value::Null,
+            freeze_authority: Value::Null,
+        };
+        let ready = Ready {
+            mint: String::new(),
+            pair: pair(now),
+            rug,
+            gecko: json!({"source": "gecko_new_pool"}),
+            pool_owners: vec![],
+            pumpfun_origin: Some(true),
+        };
         let c = to_candidate(&ready, &cf, &eff, now).unwrap_or_default();
-        assert_eq!((c.swaps, c.swaps_5m, c.holders, c.discovery_source.as_str()), (500, 70, 900, "pulse_gecko_new_pool"));
+        assert_eq!(
+            (c.swaps, c.swaps_5m, c.holders, c.discovery_source.as_str()),
+            (500, 70, 900, "pulse_gecko_new_pool")
+        );
         let direct = WatchFacts { pumpfun_origin: Some(false), ..w };
         assert_eq!(gate_reasons(&pair(now), &direct, &cf, &eff, now), vec!["direct_young 1.0h".to_string()]);
         let minted = Ready { rug: RugFacts { mint_authority: json!("Auth"), ..ready.rug.clone() }, ..ready };

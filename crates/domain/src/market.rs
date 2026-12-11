@@ -48,14 +48,8 @@ impl Candle {
     pub fn states(&self) -> [Tick; 4] {
         let (o, h, l, c) = (self.open, self.high, self.low, self.close);
         let (first, second) = if c >= o { (h, l) } else { (l, h) };
-        let bare = |high: f64, low: f64, close: f64| Tick {
-            time: self.time,
-            open: o,
-            high,
-            low,
-            close,
-            ..Tick::default()
-        };
+        let bare =
+            |high: f64, low: f64, close: f64| Tick { time: self.time, open: o, high, low, close, ..Tick::default() };
         [
             bare(o, o, o),
             bare(o.max(first), o.min(first), first),

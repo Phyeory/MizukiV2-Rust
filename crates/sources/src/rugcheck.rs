@@ -16,7 +16,10 @@ static CACHE: Mutex<Option<HashMap<String, (Instant, Value)>>> = Mutex::new(None
 /// Raw report; `None` on any failure.
 pub async fn report(mint: &str, force: bool) -> Option<Value> {
     if !force {
-        let hit = CACHE.lock().ok().and_then(|c| c.as_ref()?.get(mint).filter(|(t, _)| t.elapsed() <= TTL).map(|(_, v)| v.clone()));
+        let hit = CACHE
+            .lock()
+            .ok()
+            .and_then(|c| c.as_ref()?.get(mint).filter(|(t, _)| t.elapsed() <= TTL).map(|(_, v)| v.clone()));
         if hit.is_some() {
             return hit;
         }

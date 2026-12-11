@@ -355,7 +355,8 @@ impl Book {
             out.regime = f.regime;
             out.exit_reason = f.exit_reason;
         }
-        if self.cfg.no_motion_stop_seconds > 0.0 && (self.last_motion_price == 0.0 || c.close != self.last_motion_price) {
+        if self.cfg.no_motion_stop_seconds > 0.0 && (self.last_motion_price == 0.0 || c.close != self.last_motion_price)
+        {
             self.last_motion_price = c.close;
             self.last_motion_ts = now;
         }
@@ -435,7 +436,10 @@ impl Book {
         let (total, last) = *e;
         if last == 0 || (t > 0 && t - last >= 60) {
             e.1 = t;
-            self.journal("signal_suppressed", json!({"kind": kind, "detail": detail, "t": t, "suppressed_total": total}));
+            self.journal(
+                "signal_suppressed",
+                json!({"kind": kind, "detail": detail, "t": t, "suppressed_total": total}),
+            );
         }
     }
 

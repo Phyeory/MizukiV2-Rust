@@ -128,41 +128,61 @@ impl OrganicScreen {
 
     /// Screen one candidate.  `pool_owners` are LP/vault owners to exclude
     /// from the holder table.
-    pub async fn screen(&self, mint: &str, creator: &str, force_refresh: bool, token_age_minutes: Option<f64>, pool_owners: &HashSet<String>) -> ScreenVerdict {
+    pub async fn screen(
+        &self,
+        mint: &str,
+        creator: &str,
+        force_refresh: bool,
+        token_age_minutes: Option<f64>,
+        pool_owners: &HashSet<String>,
+    ) -> ScreenVerdict {
         let cfg = self.config();
-        let base = ScreenVerdict { mint: mint.into(), verdict: "unavailable".into(), payload: json!({}), params: json!({}), ..Default::default() };
+        let base = ScreenVerdict {
+            mint: mint.into(),
+            verdict: "unavailable".into(),
+            payload: json!({}),
+            params: json!({}),
+            ..Default::default()
+        };
         if !cfg.enabled {
             return ScreenVerdict { verdict: "pass".into(), source: "disabled".into(), ..base };
         }
         let params = Self::cache_params(&cfg, token_age_minutes);
-        if !force_refresh && cfg.enforce_hard && cfg.reject_memory_hours > 0.0
-            && let Some(prior) = self.feed.recent_screen_reject(mint, now() - cfg.reject_memory_hours * 3600.0, Some(&params)) {
-                let age_h = ((now() - prior.ts) / 3600.0).max(0.0);
-                let listed = if prior.reasons.is_empty() { "unknown".to_string() } else { prior.reasons.join(",") };
-                let mut metrics = Map::new();
-                metrics.insert("prior_reject_ts".into(), json!(prior.ts));
-                metrics.insert("prior_reasons".into(), json!(prior.reasons));
-                let v = ScreenVerdict {
-                    verdict: "reject".into(),
-                    risk_score: prior.risk_score,
-                    reasons: vec![format!("prior_screen_reject_{age_h:.0}h:{listed}")],
-                    metrics,
-                    source: "reject_memory".into(),
-                    hard_reject: true,
-                    params: params.clone(),
-                    ..base
-                };
-                return self.record(v);
-            }
         if !force_refresh
-            && let Some(p) = self.feed.load_profile(mint, PROFILE_TTL_S, Some(&params)) {
-                self.count(|c| c.cache_hits += 1);
-                return from_profile(p);
-            }
+            && cfg.enforce_hard
+            && cfg.reject_memory_hours > 0.0
+            && let Some(prior) =
+                self.feed.recent_screen_reject(mint, now() - cfg.reject_memory_hours * 3600.0, Some(&params))
+        {
+            let age_h = ((now() - prior.ts) / 3600.0).max(0.0);
+            let listed = if prior.reasons.is_empty() { "unknown".to_string() } else { prior.reasons.join(",") };
+            let mut metrics = Map::new();
+            metrics.insert("prior_reject_ts".into(), json!(prior.ts));
+            metrics.insert("prior_reasons".into(), json!(prior.reasons));
+            let v = ScreenVerdict {
+                verdict: "reject".into(),
+                risk_score: prior.risk_score,
+                reasons: vec![format!("prior_screen_reject_{age_h:.0}h:{listed}")],
+                metrics,
+                source: "reject_memory".into(),
+                hard_reject: true,
+                params: params.clone(),
+                ..base
+            };
+            return self.record(v);
+        }
+        if !force_refresh && let Some(p) = self.feed.load_profile(mint, PROFILE_TTL_S, Some(&params)) {
+            self.count(|c| c.cache_hits += 1);
+            return from_profile(p);
+        }
 
         let mut holders = Vec::new();
         if self.count(|c| now() >= c.skip_until).unwrap_or(true) {
-            let read = tokio::time::timeout(Duration::from_secs_f64(cfg.fetch_timeout_s + 10.0), rugcheck_holders(mint, creator, pool_owners, RUGCHECK_HOLDER_LIMIT)).await;
+            let read = tokio::time::timeout(
+                Duration::from_secs_f64(cfg.fetch_timeout_s + 10.0),
+                rugcheck_holders(mint, creator, pool_owners, RUGCHECK_HOLDER_LIMIT),
+            )
+            .await;
             match read {
                 Ok(rows) => holders = rows,
                 Err(_) => {
@@ -178,7 +198,10 @@ impl OrganicScreen {
                     c.fail_streak += 1;
                     if c.fail_streak >= 3 {
                         c.skip_until = now() + FAIL_STREAK_PAUSE_S;
-                        tracing::info!("[OrganicScreen] holder index reads failing (streak {}) - skipping for 60 s", c.fail_streak);
+                        tracing::info!(
+                            "[OrganicScreen] holder index reads failing (streak {}) - skipping for 60 s",
+                            c.fail_streak
+                        );
                     }
                 }
             });
@@ -199,10 +222,11 @@ impl OrganicScreen {
             };
             return self.record(v);
         }
-        let holders = match tokio::time::timeout(AUGMENT_TIMEOUT, augment_from_chain(holders.clone(), AUGMENT_TOP_N)).await {
-            Ok(h) => h,
-            Err(_) => holders,
-        };
+        let holders =
+            match tokio::time::timeout(AUGMENT_TIMEOUT, augment_from_chain(holders.clone(), AUGMENT_TOP_N)).await {
+                Ok(h) => h,
+                Err(_) => holders,
+            };
         let report = sources::rugcheck::report(mint, false).await;
         let total_holders = report.as_ref().map_or(0, |r| sources::f(&r["totalHolders"]) as i64);
         let mut ev = evaluate_holders(&holders, creator, &cfg, token_age_minutes, total_holders);
@@ -248,7 +272,11 @@ impl OrganicScreen {
             reasons: json!(v.reasons),
             metrics: Value::Object(v.metrics.clone()),
             payload: v.payload.clone(),
-            params: if v.params.as_object().is_some_and(|o| !o.is_empty()) { v.params.clone() } else { Self::cache_params(&self.config(), None) },
+            params: if v.params.as_object().is_some_and(|o| !o.is_empty()) {
+                v.params.clone()
+            } else {
+                Self::cache_params(&self.config(), None)
+            },
         };
         if let Err(e) = self.feed.record_profile(&profile) {
             tracing::debug!("[OrganicScreen] profile write failed: {e}");
@@ -260,7 +288,9 @@ impl OrganicScreen {
         let cfg = self.config();
         let c = self.counters.lock();
         let (fetches, hits, err, verdicts, reasons, sources) = match &c {
-            Ok(c) => (c.fetches, c.cache_hits, c.last_error.clone(), json!(c.verdicts), json!(c.reasons), json!(c.sources)),
+            Ok(c) => {
+                (c.fetches, c.cache_hits, c.last_error.clone(), json!(c.verdicts), json!(c.reasons), json!(c.sources))
+            }
             Err(_) => (0, 0, String::new(), json!({}), json!({}), json!({})),
         };
         json!({

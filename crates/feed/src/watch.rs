@@ -31,7 +31,11 @@ pub struct WatchEntry {
 
 impl WatchEntry {
     pub fn facts(&self) -> WatchFacts {
-        WatchFacts { created_at: self.created_at, pumpfun_origin: self.pumpfun_origin, unique_traders_1h: self.gecko.unique_traders_1h }
+        WatchFacts {
+            created_at: self.created_at,
+            pumpfun_origin: self.pumpfun_origin,
+            unique_traders_1h: self.gecko.unique_traders_1h,
+        }
     }
 
     pub fn ready(&self) -> Option<Ready> {
@@ -110,7 +114,8 @@ impl Watch {
         self.entries.retain(|e| now - e.first_seen <= ttl && !fed.contains_key(&e.mint));
         let cap = cap.max(1);
         if self.entries.len() > cap {
-            let mut ranked: Vec<(f64, usize)> = self.entries.iter().enumerate().map(|(i, e)| (e.gecko.volume_1h, i)).collect();
+            let mut ranked: Vec<(f64, usize)> =
+                self.entries.iter().enumerate().map(|(i, e)| (e.gecko.volume_1h, i)).collect();
             ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
             let keep: std::collections::HashSet<usize> = ranked.iter().take(cap).map(|x| x.1).collect();
             let mut i = 0;

@@ -5,9 +5,7 @@ use serde_json::Value;
 fn wallet_index(result: &Value, wallet: &str) -> usize {
     result["transaction"]["message"]["accountKeys"]
         .as_array()
-        .and_then(|keys| {
-            keys.iter().position(|k| k.as_str().or_else(|| k["pubkey"].as_str()) == Some(wallet))
-        })
+        .and_then(|keys| keys.iter().position(|k| k.as_str().or_else(|| k["pubkey"].as_str()) == Some(wallet)))
         .unwrap_or(0)
 }
 
@@ -64,9 +62,7 @@ pub fn rent_net_fee(result: &Value, wallet: &str, input_sol: f64) -> (f64, f64, 
     let mut net = 0.0;
     if input_sol > 0.0 {
         let i = wallet_index(result, wallet);
-        if let (Some(pre), Some(post)) =
-            (meta["preBalances"][i].as_i64(), meta["postBalances"][i].as_i64())
-        {
+        if let (Some(pre), Some(post)) = (meta["preBalances"][i].as_i64(), meta["postBalances"][i].as_i64()) {
             let delta = (post - pre) as f64 / 1e9;
             net = (-delta - fee - input_sol).max(0.0);
         }

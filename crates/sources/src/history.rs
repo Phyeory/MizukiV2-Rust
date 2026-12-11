@@ -65,7 +65,9 @@ impl Scan<'_> {
             if let Some(b) = &before {
                 q["before"] = json!(b);
             }
-            let Some(Value::Array(page)) = self.call("getSignaturesForAddress", json!([account, q])).await else { break };
+            let Some(Value::Array(page)) = self.call("getSignaturesForAddress", json!([account, q])).await else {
+                break;
+            };
             if page.is_empty() {
                 complete = true;
                 break;
@@ -145,13 +147,18 @@ pub async fn fetch(mint: &str, before: f64, lookback: f64, timeout: Duration, v_
     let scan = Scan { rpc: &rpc, deadline: Instant::now() + timeout, lower, upper, max_sigs: MAX_SIGS };
 
     // Pool surface: prefer a WSOL-quoted PumpSwap pair, else the deepest one.
-    let is_pump = |p: &Value| !s(&p["pairAddress"]).is_empty() && p["dexId"].as_str().unwrap_or("pumpswap") == "pumpswap";
+    let is_pump =
+        |p: &Value| !s(&p["pairAddress"]).is_empty() && p["dexId"].as_str().unwrap_or("pumpswap") == "pumpswap";
     let is_wsol = |p: &Value| is_pump(p) && p["quoteToken"]["address"] == WSOL_MINT;
     let mut pair = dexscreener::token(mint).await;
     if !pair.as_ref().is_some_and(is_wsol) {
         let pairs = dexscreener::pairs_by_mints(&[mint.to_string()]).await.remove(mint).unwrap_or_default();
         let pumps: Vec<&Value> = pairs.iter().filter(|p| is_pump(p)).collect();
-        pair = pumps.iter().find(|p| is_wsol(p)).or_else(|| pumps.iter().max_by(|a, b| f(&a["liquidity"]["usd"]).total_cmp(&f(&b["liquidity"]["usd"])))).map(|p| (*p).clone());
+        pair = pumps
+            .iter()
+            .find(|p| is_wsol(p))
+            .or_else(|| pumps.iter().max_by(|a, b| f(&a["liquidity"]["usd"]).total_cmp(&f(&b["liquidity"]["usd"]))))
+            .map(|p| (*p).clone());
     }
     let mut pool = None;
     if let Some(p) = pair.filter(is_pump) {
@@ -181,7 +188,8 @@ pub async fn fetch(mint: &str, before: f64, lookback: f64, timeout: Duration, v_
         }
         None => prints.extend(curve_scan.await.unwrap_or_default()),
     }
-    let candles: Vec<Candle> = swaps::candles_from_prints(prints).into_iter().filter(|c| lower <= c.time && c.time < upper).collect();
+    let candles: Vec<Candle> =
+        swaps::candles_from_prints(prints).into_iter().filter(|c| lower <= c.time && c.time < upper).collect();
     tracing::info!("[MintChain] {}… → {} candles [{lower}..{upper})", &mint[..mint.len().min(8)], candles.len());
     candles
 }
@@ -202,7 +210,13 @@ pub async fn fetch_and_persist(mint: &str, before: f64, lookback: f64, db: &Reco
 pub struct ChainFetch;
 
 impl calibration::ChainHistory for ChainFetch {
-    fn fetch_and_persist(&self, mint: &str, before_unix: f64, lookback_s: f64, db: &RecordingsDb) -> Result<usize, String> {
+    fn fetch_and_persist(
+        &self,
+        mint: &str,
+        before_unix: f64,
+        lookback_s: f64,
+        db: &RecordingsDb,
+    ) -> Result<usize, String> {
         let handle = tokio::runtime::Handle::try_current().map_err(|e| e.to_string())?;
         handle.block_on(async {
             tokio::time::timeout(Duration::from_secs(105), fetch_and_persist(mint, before_unix, lookback_s, db))

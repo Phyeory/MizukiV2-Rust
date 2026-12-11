@@ -94,9 +94,6 @@ impl HolderFlowIndex {
         if window < 0 {
             return None;
         }
-        self.by_time
-            .range(now - window..=now)
-            .rev()
-            .find_map(|(_, evs)| evs.iter().find(|e| Self::qualifies(e, cfg)))
+        self.by_time.range(now - window..=now).rev().find_map(|(_, evs)| evs.iter().find(|e| Self::qualifies(e, cfg)))
     }
 }

@@ -1,10 +1,7 @@
 //! `V2Engine`: drives the core per intra-candle state, maintains the
 //! auxiliary indicators the entry gate reads, and runs the exit cascade.
 
-use domain::{
-    Direction, Engine, ExecutionPolicy, HolderFlowEvent, Regime, Signal, Snapshot, Step, Tick,
-    V2Snapshot,
-};
+use domain::{Direction, Engine, ExecutionPolicy, HolderFlowEvent, Regime, Signal, Snapshot, Step, Tick, V2Snapshot};
 
 use crate::config::{ResolvedV2, V2Config};
 use crate::core::{Core, Observation};
@@ -135,8 +132,7 @@ impl V2Engine {
         ind.trend_confidence = if any {
             let conf_entropy = 1.0 - (-entropy_sum) / 7.0_f64.ln();
             let sigma_t = self.core.sigma_t;
-            let mu_star =
-                if sigma_t > 0.0 { sigma_t / self.core.tau_max.max(1.0).sqrt() } else { 1e-6 };
+            let mu_star = if sigma_t > 0.0 { sigma_t / self.core.tau_max.max(1.0).sqrt() } else { 1e-6 };
             let mu_conf = if mu_star > 0.0 { (st.mu.abs() / (5.0 * mu_star)).min(1.0) } else { 0.0 };
             (0.6 * conf_entropy + 0.4 * mu_conf).clamp(0.0, 1.0)
         } else {
@@ -157,15 +153,13 @@ impl V2Engine {
             return false;
         }
         !(cfg.iter05_decay_entry_block > 0.0
-            && self.core.decay_neg_count as f64
-                >= cfg.iter05_decay_window_thresh * cfg.iter05_decay_window)
+            && self.core.decay_neg_count as f64 >= cfg.iter05_decay_window_thresh * cfg.iter05_decay_window)
     }
 
     fn mcap_blocked(&self) -> bool {
         let (m, cfg) = (self.market_cap_usd, self.cfg());
         m > 0.0
-            && ((cfg.mcap_low_usd > 0.0 && m < cfg.mcap_low_usd)
-                || (cfg.mcap_high_usd > 0.0 && m > cfg.mcap_high_usd))
+            && ((cfg.mcap_low_usd > 0.0 && m < cfg.mcap_low_usd) || (cfg.mcap_high_usd > 0.0 && m > cfg.mcap_high_usd))
     }
 
     fn try_entry(&mut self, c: f64) -> Signal {
@@ -228,8 +222,7 @@ impl Engine for V2Engine {
         }
 
         let v2_regime = self.core.state.regime;
-        self.reversal_bar_count =
-            if v2_regime == V2Regime::Reversal { self.reversal_bar_count + 1 } else { 0 };
+        self.reversal_bar_count = if v2_regime == V2Regime::Reversal { self.reversal_bar_count + 1 } else { 0 };
         self.regime = v2_regime.public();
         let mu = self.core.state.mu;
         self.direction = if mu > 0.0 {
@@ -287,12 +280,8 @@ impl Engine for V2Engine {
     }
 
     fn notify_opened(&mut self, entry_price: f64) {
-        self.position = Some(Position {
-            entry: entry_price,
-            peak: entry_price,
-            opened_at: self.time,
-            ..Position::default()
-        });
+        self.position =
+            Some(Position { entry: entry_price, peak: entry_price, opened_at: self.time, ..Position::default() });
     }
 
     fn notify_closed(&mut self) {
@@ -372,7 +361,9 @@ impl Engine for V2Engine {
             return None;
         }
         let window = cfg.v2_holder_flow_exit_window_seconds as i64;
-        self.holder_flow.recent_dev_sell(now.max(self.time), window, cfg).map(|e| format!("dev_sell_exit:{}", short_wallet(&e.wallet)))
+        self.holder_flow
+            .recent_dev_sell(now.max(self.time), window, cfg)
+            .map(|e| format!("dev_sell_exit:{}", short_wallet(&e.wallet)))
     }
 
     fn version(&self) -> u8 {

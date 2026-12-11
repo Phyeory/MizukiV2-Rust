@@ -52,7 +52,12 @@ pub struct Gates {
 
 impl Gates {
     pub fn user(cf: &AutofeedConfig) -> Gates {
-        Gates { min_mcap_usd: cf.min_mcap_usd, min_volume_usd: cf.min_volume_usd, min_swaps: cf.min_swaps, min_liquidity_usd: cf.min_liquidity_usd }
+        Gates {
+            min_mcap_usd: cf.min_mcap_usd,
+            min_volume_usd: cf.min_volume_usd,
+            min_swaps: cf.min_swaps,
+            min_liquidity_usd: cf.min_liquidity_usd,
+        }
     }
 }
 
@@ -63,7 +68,9 @@ fn clamp(x: f64, lo: f64, hi: f64) -> f64 {
 /// Map conditions → effective gates (pure).
 pub fn tuned_gates(c: &Conditions, cf: &AutofeedConfig) -> Gates {
     let min_mcap = match c.sol_usd {
-        Some(sol) => clamp(cf.min_mcap_usd.max(GRAD_MCAP_USD_PER_SOL * sol * cf.auto_tune_mcap_grad_discount), 0.0, MCAP_CAP_USD),
+        Some(sol) => {
+            clamp(cf.min_mcap_usd.max(GRAD_MCAP_USD_PER_SOL * sol * cf.auto_tune_mcap_grad_discount), 0.0, MCAP_CAP_USD)
+        }
         None => cf.min_mcap_usd,
     };
     let scale = match c.venue_ratio {
@@ -134,7 +141,9 @@ pub fn parse_llama_breakdown(rows: &[(i64, f64)], now: f64) -> Option<(f64, f64)
 pub async fn fetch_conditions(now: f64) -> Option<Conditions> {
     let mut out = Conditions { fetched_at: now, ..Default::default() };
     let timeout = Duration::from_secs(8);
-    if let Some(chart) = sources::http::get_json(COINGECKO_SOL_CHART, &[("vs_currency", "usd"), ("days", "8")], timeout).await {
+    if let Some(chart) =
+        sources::http::get_json(COINGECKO_SOL_CHART, &[("vs_currency", "usd"), ("days", "8")], timeout).await
+    {
         let prices: Vec<(f64, f64)> =
             chart["prices"].as_array().into_iter().flatten().map(|p| (f(&p[0]), f(&p[1]))).collect();
         if let Some(&(_, sol_now)) = prices.last() {
@@ -180,7 +189,13 @@ mod tests {
     #[test]
     fn tuned_gates_clamp() {
         let cf = AutofeedConfig::default();
-        let hot = Conditions { fetched_at: 0.0, sol_usd: Some(200.0), sol_chg_24h_pct: Some(50.0), venue_ratio: Some(3.0), ..Default::default() };
+        let hot = Conditions {
+            fetched_at: 0.0,
+            sol_usd: Some(200.0),
+            sol_chg_24h_pct: Some(50.0),
+            venue_ratio: Some(3.0),
+            ..Default::default()
+        };
         let g = tuned_gates(&hot, &cf);
         assert_eq!((g.min_mcap_usd, g.min_volume_usd, g.min_swaps), (20_000.0, 37_500.0, 450));
         let cold = Conditions { venue_ratio: Some(0.1), ..hot };

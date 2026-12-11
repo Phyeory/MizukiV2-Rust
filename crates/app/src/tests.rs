@@ -137,13 +137,17 @@ async fn key_is_never_returned() {
     let (_, v) = call(&e.app, Method::GET, "/api/live/private_key", None).await;
     assert_eq!(v["connected"], false);
     let secret = bs58::encode([7u8; 32]).into_string();
-    let (st, v) = call(&e.app, Method::POST, "/api/live/private_key", Some(json!({"connected": true, "private_key": secret}))).await;
+    let (st, v) =
+        call(&e.app, Method::POST, "/api/live/private_key", Some(json!({"connected": true, "private_key": secret})))
+            .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(v["connected"], true);
     let (_, v) = call(&e.app, Method::GET, "/api/live/private_key", None).await;
     assert_eq!(v["connected"], true);
     assert!(!v.to_string().contains(&secret));
-    let (st, _) = call(&e.app, Method::POST, "/api/live/private_key", Some(json!({"connected": true, "private_key": "bad"}))).await;
+    let (st, _) =
+        call(&e.app, Method::POST, "/api/live/private_key", Some(json!({"connected": true, "private_key": "bad"})))
+            .await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
     let (_, v) = call(&e.app, Method::POST, "/api/live/private_key", Some(json!({"connected": false}))).await;
     assert_eq!(v["connected"], false);
@@ -177,11 +181,16 @@ async fn live_and_autofeed_status_when_idle() {
     assert_eq!(v["wallet_connected"], false);
     let (st, _) = call(&e.app, Method::POST, "/api/autofeed/start", None).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
-    let (st, v) = call(&e.app, Method::POST, "/api/autofeed/config", Some(json!({"enabled": true, "max_concurrent_feed": 7}))).await;
+    let (st, v) =
+        call(&e.app, Method::POST, "/api/autofeed/config", Some(json!({"enabled": true, "max_concurrent_feed": 7})))
+            .await;
     assert_eq!(st, StatusCode::OK, "{v}");
     assert_eq!(e.app.session_cap(), 7);
     let (_, v) = call(&e.app, Method::GET, "/api/autofeed/config", None).await;
-    assert_eq!((v["config"]["max_concurrent_feed"].as_i64(), v["defaults"]["max_concurrent_feed"].as_i64()), (Some(7), Some(20)));
+    assert_eq!(
+        (v["config"]["max_concurrent_feed"].as_i64(), v["defaults"]["max_concurrent_feed"].as_i64()),
+        (Some(7), Some(20))
+    );
     assert!(!e.app.autofeed.config().enabled);
 }
 

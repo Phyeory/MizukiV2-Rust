@@ -35,7 +35,11 @@ fn check(name: &str, v: &Value) -> Vec<String> {
             }
             let (wr, we) = (tr["regime"][i].as_str().unwrap(), tr["exit_reason"][i].as_str().unwrap());
             if wr != step.regime.as_str() || we != step.exit_reason {
-                errs.push(format!("{name}: state {i} regime/exit py={wr}/{we} rs={}/{}", step.regime.as_str(), step.exit_reason));
+                errs.push(format!(
+                    "{name}: state {i} regime/exit py={wr}/{we} rs={}/{}",
+                    step.regime.as_str(),
+                    step.exit_reason
+                ));
                 break 'outer;
             }
             i += 1;

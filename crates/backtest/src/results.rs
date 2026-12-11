@@ -67,7 +67,8 @@ pub struct TradeLog {
 
 impl TradeLog {
     pub fn new(rec: &Recording, batch_id: Option<&str>, params: &Value, stats: &Stats, trades: &[SimTrade]) -> Self {
-        let snap = |s: &Option<domain::Snapshot>| s.as_ref().and_then(|s| serde_json::to_value(s).ok()).unwrap_or(json!({}));
+        let snap =
+            |s: &Option<domain::Snapshot>| s.as_ref().and_then(|s| serde_json::to_value(s).ok()).unwrap_or(json!({}));
         TradeLog {
             token_symbol: rec.token_symbol.clone(),
             token_name: rec.token_name.clone(),

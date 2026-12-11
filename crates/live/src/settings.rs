@@ -81,7 +81,8 @@ fn write_private(path: &Path, body: &str) -> std::io::Result<()> {
     std::io::Write::write_all(&mut opts.open(path)?, body.as_bytes())
 }
 
-pub const SETTINGS_KEYS: [&str; 4] = ["buy_size", "buy_slippage_bps", "sell_slippage_bps", "priority_fee_microlamports"];
+pub const SETTINGS_KEYS: [&str; 4] =
+    ["buy_size", "buy_slippage_bps", "sell_slippage_bps", "priority_fee_microlamports"];
 
 /// Dashboard-pushed sizing and fees.  There is deliberately no buy-size
 /// default: a session without a pushed size is refused.
@@ -157,7 +158,9 @@ impl SettingsStore {
         if out.buy_size.is_some_and(|s| s.is_nan() || s <= 0.0) {
             return Err(SettingsError::Invalid("buy_size must be > 0".into()));
         }
-        for (key, hi) in [("buy_slippage_bps", 10_000.0), ("sell_slippage_bps", 9_000.0), ("priority_fee_microlamports", 1e9)] {
+        for (key, hi) in
+            [("buy_slippage_bps", 10_000.0), ("sell_slippage_bps", 9_000.0), ("priority_fee_microlamports", 1e9)]
+        {
             if let Some(v) = num(key)? {
                 let v = v.trunc();
                 if !(0.0..=hi).contains(&v) {

@@ -35,9 +35,10 @@ pub async fn quote(http: &reqwest::Client, input: &str, output: &str, amount: u6
     let primary = fetch_quote(http, &params);
     tokio::pin!(primary);
     if let Ok(q) = tokio::time::timeout(HEDGE_AFTER, &mut primary).await
-        && q.is_some() {
-            return q;
-        }
+        && q.is_some()
+    {
+        return q;
+    }
     let fresh = reqwest::Client::builder().build().ok()?;
     let hedge = fetch_quote(&fresh, &params);
     tokio::pin!(hedge);

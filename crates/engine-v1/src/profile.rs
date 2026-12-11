@@ -39,11 +39,7 @@ pub struct VolumeProfile {
 }
 
 fn widened(low: f64, high: f64) -> f64 {
-    if high <= low {
-        if low > 0.0 { low * 1.01 } else { low + 0.0001 }
-    } else {
-        high
-    }
+    if high <= low { if low > 0.0 { low * 1.01 } else { low + 0.0001 } } else { high }
 }
 
 impl VolumeProfile {
@@ -59,12 +55,7 @@ impl VolumeProfile {
         let high = widened(low, self.max);
         let size = (high - low) / NUM_BINS as f64;
         self.bins = (0..NUM_BINS)
-            .map(|i| Bin {
-                low: low + i as f64 * size,
-                high: low + (i + 1) as f64 * size,
-                buy: 0.0,
-                sell: 0.0,
-            })
+            .map(|i| Bin { low: low + i as f64 * size, high: low + (i + 1) as f64 * size, buy: 0.0, sell: 0.0 })
             .collect();
         for ob in old {
             if let Some(i) = self.index(ob.mid()) {

@@ -74,9 +74,10 @@ impl DevFlow {
     /// Classify a feed print (dev trades only).
     pub fn observe(&mut self, t: &Trade) {
         if t.price > 0.0
-            && let Ok(mut p) = self.last_price.lock() {
-                *p = t.price;
-            }
+            && let Ok(mut p) = self.last_price.lock()
+        {
+            *p = t.price;
+        }
         let side = match t.tx_type {
             TxType::Buy => "buy",
             TxType::Sell => "sell",
@@ -127,16 +128,22 @@ async fn ata_loop(
             return;
         };
         if let Ok(Some(d)) = rpc.account(pool).await
-            && let Some(p) = accounts::decode_pool(&d) {
-                break p.coin_creator.to_string();
-            }
+            && let Some(p) = accounts::decode_pool(&d)
+        {
+            break p.coin_creator.to_string();
+        }
         tokio::time::sleep(RESOLVE_RETRY).await;
     };
     tracing::info!("[DevFlow] {short}… dev wallet {}…", &dev[..8.min(dev.len())]);
     let _ = dev_tx.send(dev.clone());
     // 2. dev token account
     let (ata, mut prev) = loop {
-        let r = rpc.call("getTokenAccountsByOwner", json!([dev, {"mint": mint}, {"encoding": "base64", "commitment": "processed"}])).await;
+        let r = rpc
+            .call(
+                "getTokenAccountsByOwner",
+                json!([dev, {"mint": mint}, {"encoding": "base64", "commitment": "processed"}]),
+            )
+            .await;
         let first = r.ok().and_then(|v| v["value"].as_array().and_then(|a| a.first().cloned()));
         if let Some(acc) = first {
             let addr = acc["pubkey"].as_str().unwrap_or_default().to_string();

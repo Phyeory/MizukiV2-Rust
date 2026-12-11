@@ -61,8 +61,14 @@ impl Book {
                     "fill_price": fill,
                 }),
             );
-            self.current =
-                Some(LiveTrade::new(&self.cfg.mint, entry_t as f64, fill, self.cfg.buy_size_sol, &p.reason, Status::Pending));
+            self.current = Some(LiveTrade::new(
+                &self.cfg.mint,
+                entry_t as f64,
+                fill,
+                self.cfg.buy_size_sol,
+                &p.reason,
+                Status::Pending,
+            ));
             self.last_trade_action = Some("buy");
             self.last_motion_ts = now;
             if self.policy.entry_delay_seconds <= 0.0 {

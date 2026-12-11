@@ -104,7 +104,11 @@ fn main() -> anyhow::Result<()> {
         persist: if a.no_persist { Persist::Nothing } else { Persist::Summary },
         ..Options::default()
     };
-    println!("Running backtest batch (engine_version={}, batch_id={batch_id}, recordings={})...", a.engine_version, recs.len());
+    println!(
+        "Running backtest batch (engine_version={}, batch_id={batch_id}, recordings={})...",
+        a.engine_version,
+        recs.len()
+    );
     let t0 = Instant::now();
     let out = run_batch(&ctx, &recs, &opts, a.workers);
     let elapsed = t0.elapsed().as_secs_f64();

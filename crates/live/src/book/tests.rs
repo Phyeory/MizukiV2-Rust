@@ -90,7 +90,8 @@ fn instant_entries_match_the_forward_tester() {
         // re-entry on the exit's own candle lands a candle later live (as in
         // the original trader).  Compare up to the first such re-entry.
         let closed: Vec<_> = ft.history.iter().filter(|t| t.exit_reason != RECORDING_ENDED).collect();
-        let cut = closed.windows(2).position(|w| w[0].exit_time == Some(w[1].entry_time)).map_or(closed.len(), |i| i + 1);
+        let cut =
+            closed.windows(2).position(|w| w[0].exit_time == Some(w[1].entry_time)).map_or(closed.len(), |i| i + 1);
         let want = &closed[..cut];
         // The book completes a candle when the next one opens, so the last
         // candle's signals are still pending at tape end.
@@ -99,7 +100,17 @@ fn instant_entries_match_the_forward_tester() {
         assert_eq!(got.len(), want.len(), "{name}: trade count");
         if std::env::var("BOOK_DEBUG").is_ok() {
             for (g, w) in got.iter().zip(want) {
-                eprintln!("book {} {} -> {:?} {} | ft {} {} -> {:?} {}", g.entry_time, g.entry_reason, g.exit_time, g.exit_reason, w.entry_time, w.entry_reason, w.exit_time, w.exit_reason);
+                eprintln!(
+                    "book {} {} -> {:?} {} | ft {} {} -> {:?} {}",
+                    g.entry_time,
+                    g.entry_reason,
+                    g.exit_time,
+                    g.exit_reason,
+                    w.entry_time,
+                    w.entry_reason,
+                    w.exit_time,
+                    w.exit_reason
+                );
             }
         }
         for (g, w) in got.iter().zip(want) {

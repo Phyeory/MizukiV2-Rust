@@ -6,8 +6,19 @@ use domain::ParamMap;
 
 /// The 13 SDE coefficients owned by the calibration layers.
 pub const SDE_KEYS: [&str; 13] = [
-    "sigma_mu", "lambda_mu", "kappa_mu", "sigma_phi", "alpha", "beta", "eta", "sigma_h",
-    "theta", "sigma_ell", "zeta", "lambda_0", "tau_max",
+    "sigma_mu",
+    "lambda_mu",
+    "kappa_mu",
+    "sigma_phi",
+    "alpha",
+    "beta",
+    "eta",
+    "sigma_h",
+    "theta",
+    "sigma_ell",
+    "zeta",
+    "lambda_0",
+    "tau_max",
 ];
 
 domain::knobs! {
@@ -137,15 +148,9 @@ impl ResolvedV2 {
     pub fn from_params(params: &ParamMap) -> Self {
         let mut cfg = V2Config::default();
         let applied = cfg.merge(params);
-        let calibration_sourced = params
-            .get("_calibration_sourced")
-            .and_then(<bool as domain::Knob>::from_json)
-            .unwrap_or(false);
-        ResolvedV2 {
-            cfg,
-            explicit: applied.into_iter().map(str::to_string).collect(),
-            calibration_sourced,
-        }
+        let calibration_sourced =
+            params.get("_calibration_sourced").and_then(<bool as domain::Knob>::from_json).unwrap_or(false);
+        ResolvedV2 { cfg, explicit: applied.into_iter().map(str::to_string).collect(), calibration_sourced }
     }
 
     /// Engine intakes before signals may fire (old adapter semantics:

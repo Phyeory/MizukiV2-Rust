@@ -81,8 +81,7 @@ fn lag1_autocorr(a: &[f64]) -> f64 {
 fn ou_rate(series: &[f64], block: impl Fn(&[f64]) -> f64) -> f64 {
     let n = series.len();
     if n >= SMOOTH_W * 2 {
-        let coarse: Vec<f64> =
-            (0..n - SMOOTH_W).step_by(SMOOTH_W).map(|i| block(&series[i..i + SMOOTH_W])).collect();
+        let coarse: Vec<f64> = (0..n - SMOOTH_W).step_by(SMOOTH_W).map(|i| block(&series[i..i + SMOOTH_W])).collect();
         let rho = lag1_autocorr(&coarse).abs().max(1e-6);
         (-rho.ln() / SMOOTH_W as f64).max(0.0)
     } else {
@@ -178,13 +177,8 @@ pub fn tape_stats(tape: &Tape, duration_s: f64) -> Option<Stats> {
         s.insert("tau_vr", t);
     }
 
-    let (pool_valid, vol_valid): (Vec<f64>, Vec<f64>) = tape
-        .pool_sol
-        .iter()
-        .zip(&tape.volume)
-        .filter(|(p, _)| **p > 0.0)
-        .map(|(p, v)| (*p, *v))
-        .unzip();
+    let (pool_valid, vol_valid): (Vec<f64>, Vec<f64>) =
+        tape.pool_sol.iter().zip(&tape.volume).filter(|(p, _)| **p > 0.0).map(|(p, v)| (*p, *v)).unzip();
     if pool_valid.len() >= 20 {
         let log_pool: Vec<f64> = floor_at(&pool_valid, 1e-9).iter().map(|v| v.ln()).collect();
         s.insert("theta", ou_rate(&log_pool, numeric::mean));
@@ -193,12 +187,8 @@ pub fn tape_stats(tape: &Tape, duration_s: f64) -> Option<Stats> {
         s.insert("sigma_ell", if trimmed.len() > 1 { numeric::std(&trimmed) } else { 0.10 });
         let med_vol = numeric::median(&vol_valid);
         let zeta = if med_vol > 0.0 {
-            let spikes: Vec<f64> = dlog
-                .iter()
-                .zip(&vol_valid)
-                .filter(|(_, v)| **v > 3.0 * med_vol)
-                .map(|(d, _)| d.abs())
-                .collect();
+            let spikes: Vec<f64> =
+                dlog.iter().zip(&vol_valid).filter(|(_, v)| **v > 3.0 * med_vol).map(|(d, _)| d.abs()).collect();
             if spikes.is_empty() { 0.30 } else { numeric::median(&spikes) }
         } else {
             0.30
@@ -223,8 +213,7 @@ pub fn aggregate(stats: &[Stats]) -> Stats {
             out.insert(k, numeric::median(&vals));
         }
     }
-    let durations: Vec<f64> =
-        stats.iter().filter_map(|s| s.get("duration_s")).copied().filter(|d| *d > 0.0).collect();
+    let durations: Vec<f64> = stats.iter().filter_map(|s| s.get("duration_s")).copied().filter(|d| *d > 0.0).collect();
     if !durations.is_empty() {
         out.insert("duration_s", numeric::median(&durations));
     }

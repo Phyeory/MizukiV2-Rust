@@ -58,7 +58,11 @@ pub async fn rugcheck_holders(mint: &str, creator: &str, exclude: &HashSet<Strin
         }
     }
     let rpc = RpcClient::public();
-    let bals = tokio::time::timeout(Duration::from_secs(15), rpc.call("getMultipleAccounts", json!([owners, {"encoding": "jsonParsed"}]))).await;
+    let bals = tokio::time::timeout(
+        Duration::from_secs(15),
+        rpc.call("getMultipleAccounts", json!([owners, {"encoding": "jsonParsed"}])),
+    )
+    .await;
     if let Ok(Ok(res)) = bals {
         let vals = res["value"].as_array().cloned().unwrap_or_default();
         let mut system: HashSet<&str> = HashSet::new();
@@ -140,9 +144,15 @@ pub async fn augment_from_chain(mut rows: Vec<Holder>, top_n: usize) -> Vec<Hold
             let mut out = (0.0, false, 0.0, String::new());
             let work = async {
                 if !ta.is_empty()
-                    && let Some(o) = rpc.call("getSignaturesForAddress", json!([ta, {"limit": 1000}])).await.ok().as_ref().and_then(oldest) {
-                        out.0 = sources::f(&o["blockTime"]);
-                    }
+                    && let Some(o) = rpc
+                        .call("getSignaturesForAddress", json!([ta, {"limit": 1000}]))
+                        .await
+                        .ok()
+                        .as_ref()
+                        .and_then(oldest)
+                {
+                    out.0 = sources::f(&o["blockTime"]);
+                }
                 let Ok(wh) = rpc.call("getSignaturesForAddress", json!([owner, {"limit": 1000}])).await else { return };
                 let len = wh.as_array().map_or(0, Vec::len);
                 let Some(first) = oldest(&wh).filter(|_| len < 1000) else { return };
@@ -153,10 +163,11 @@ pub async fn augment_from_chain(mut rows: Vec<Holder>, top_n: usize) -> Vec<Hold
                 out.1 = true;
                 let p = json!([first["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0}]);
                 if let Ok(tx) = rpc.call("getTransaction", p).await.as_ref()
-                    && !tx.is_null() {
-                        out.2 = sources::f(&tx["blockTime"]);
-                        out.3 = first_funder(tx, &owner);
-                    }
+                    && !tx.is_null()
+                {
+                    out.2 = sources::f(&tx["blockTime"]);
+                    out.3 = first_funder(tx, &owner);
+                }
             };
             let _ = tokio::time::timeout(Duration::from_secs(15), work).await;
             out

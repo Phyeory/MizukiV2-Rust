@@ -82,11 +82,7 @@ pub fn median(a: &[f64]) -> f64 {
         return f64::NAN;
     }
     let s = sorted(a);
-    if n % 2 == 1 {
-        s[n / 2]
-    } else {
-        (0.0 + s[n / 2 - 1] + s[n / 2]) / 2.0
-    }
+    if n % 2 == 1 { s[n / 2] } else { (0.0 + s[n / 2 - 1] + s[n / 2]) / 2.0 }
 }
 
 /// `np.percentile(a, q)` with the default `linear` method.
@@ -110,11 +106,7 @@ pub fn percentile(a: &[f64], q: f64) -> f64 {
     let gamma = vi - vi.floor();
     let (lo, hi) = (s[prev], s[next]);
     let d = hi - lo;
-    if gamma >= 0.5 {
-        hi - d * (1.0 - gamma)
-    } else {
-        lo + d * gamma
-    }
+    if gamma >= 0.5 { hi - d * (1.0 - gamma) } else { lo + d * gamma }
 }
 
 /// Sample covariance `np.cov(x, y)[0, 1]` (ddof = 1).
@@ -153,11 +145,7 @@ pub fn floor_at(a: &[f64], floor: f64) -> Vec<f64> {
 /// Python's `round()` for floats (round half to even).
 pub fn round_half_even(v: f64) -> f64 {
     let r = v.round();
-    if (v - v.trunc()).abs() == 0.5 {
-        2.0 * (v / 2.0).round()
-    } else {
-        r
-    }
+    if (v - v.trunc()).abs() == 0.5 { 2.0 * (v / 2.0).round() } else { r }
 }
 
 #[cfg(test)]

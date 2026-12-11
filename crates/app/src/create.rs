@@ -172,7 +172,12 @@ fn fleet(primary: u8, extra: &[u8]) -> Vec<u8> {
 }
 
 /// V2 sessions calibrate on the mint's own history before trading.
-async fn calibrate(app: &Arc<AppState>, mint: &str, started_at: f64, params: ParamMap) -> anyhow::Result<(ParamMap, Value)> {
+async fn calibrate(
+    app: &Arc<AppState>,
+    mint: &str,
+    started_at: f64,
+    params: ParamMap,
+) -> anyhow::Result<(ParamMap, Value)> {
     let mut params = params;
     let stripped = calibration::strip_stale_sde_echo(&mut params);
     let _permit = app.calibration_gate.acquire().await?;
@@ -243,7 +248,8 @@ async fn create(
         t.start_watchdog();
         traders.push(t);
     }
-    let rec_id = app.recordings.create(&req.mint, &req.timeframe, &req.token_name, &req.token_symbol, Some(started_at))?;
+    let rec_id =
+        app.recordings.create(&req.mint, &req.timeframe, &req.token_name, &req.token_symbol, Some(started_at))?;
     lock(&app.live_recording_ids).insert(rec_id);
     let session = LiveSession::new(NewSession {
         mint: req.mint.clone(),

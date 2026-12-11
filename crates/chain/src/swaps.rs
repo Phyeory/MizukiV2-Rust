@@ -91,7 +91,13 @@ pub fn parse_curve_swap(tx: &Value, curve_pda: &str) -> Option<Print> {
 /// A pool swap: the unique non-signer owner holding both legs is the pool.
 /// `v_quote` is the pool's virtual quote credit (quote units) and
 /// `quote_to_sol` converts the quote leg to SOL.
-pub fn parse_pool_swap(tx: &Value, token_mint: &str, quote_mint: &str, quote_to_sol: f64, v_quote: f64) -> Option<Print> {
+pub fn parse_pool_swap(
+    tx: &Value,
+    token_mint: &str,
+    quote_mint: &str,
+    quote_to_sol: f64,
+    v_quote: f64,
+) -> Option<Print> {
     let block_time = tx["blockTime"].as_i64()?;
     let meta = tx.get("meta").filter(|m| !m.is_null())?;
     let q2s = if quote_to_sol == 0.0 || quote_to_sol.is_nan() { 1.0 } else { quote_to_sol }.max(0.0);

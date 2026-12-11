@@ -44,7 +44,10 @@ pub fn parse_iso_ts(v: &str) -> f64 {
     }
     chrono::DateTime::parse_from_rfc3339(t)
         .map(|d| d.timestamp_micros() as f64 / 1e6)
-        .or_else(|_| chrono::NaiveDateTime::parse_from_str(t, "%Y-%m-%dT%H:%M:%S%.f").map(|d| d.and_utc().timestamp_micros() as f64 / 1e6))
+        .or_else(|_| {
+            chrono::NaiveDateTime::parse_from_str(t, "%Y-%m-%dT%H:%M:%S%.f")
+                .map(|d| d.and_utc().timestamp_micros() as f64 / 1e6)
+        })
         .unwrap_or(0.0)
 }
 
@@ -117,7 +120,9 @@ fn now() -> f64 {
 pub async fn new_pools(pages: u32) -> Vec<PulsePool> {
     let mut out: Vec<PulsePool> = Vec::new();
     for page in 1..=pages.max(1) {
-        let Some(p) = get(&format!("/networks/{NETWORK}/new_pools"), &[("page", &page.to_string())]).await else { continue };
+        let Some(p) = get(&format!("/networks/{NETWORK}/new_pools"), &[("page", &page.to_string())]).await else {
+            continue;
+        };
         for pool in parse_pools(&p, "gecko_new_pool", 0.0, now()) {
             if !out.iter().any(|x| x.mint == pool.mint) {
                 out.push(pool);
@@ -129,7 +134,8 @@ pub async fn new_pools(pages: u32) -> Vec<PulsePool> {
 
 pub async fn trending_pools(duration: &str, max_age_seconds: f64, page: u32) -> Vec<PulsePool> {
     let page = page.max(1).to_string();
-    let Some(p) = get(&format!("/networks/{NETWORK}/trending_pools"), &[("duration", duration), ("page", &page)]).await else {
+    let Some(p) = get(&format!("/networks/{NETWORK}/trending_pools"), &[("duration", duration), ("page", &page)]).await
+    else {
         return Vec::new();
     };
     parse_pools(&p, &format!("gecko_trending_{duration}_p{page}"), max_age_seconds, now())

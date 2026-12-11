@@ -53,8 +53,7 @@ fn take_profit(ctx: &ExitContext, pos: &mut Position) -> Option<String> {
     let c = ctx.cfg;
     let lerp = |lo, hi| confidence_lerp(lo, hi, ctx.trend_confidence, c.confidence_low, c.confidence_high);
     let tp = effective_takeprofit_pct(c.takeprofit_pct, c.takeprofit_pct_low, c.takeprofit_pct_high, lerp);
-    (pos.entry > 0.0 && tp > 0.0 && ctx.tick.close >= pos.entry * (1.0 + tp / 100.0))
-        .then(|| "tp_v2".to_string())
+    (pos.entry > 0.0 && tp > 0.0 && ctx.tick.close >= pos.entry * (1.0 + tp / 100.0)).then(|| "tp_v2".to_string())
 }
 
 fn gain_retrace(ctx: &ExitContext, pos: &mut Position) -> Option<String> {
@@ -88,15 +87,13 @@ fn rate_split_flip(ctx: &ExitContext, pos: &mut Position) -> Option<String> {
     if c.v2_rate_split_enable <= 0.0 || pos.entry <= 0.0 {
         return None;
     }
-    let armed = c.v2_rate_split_arm_pct > 0.0
-        && pos.peak >= pos.entry * (1.0 + c.v2_rate_split_arm_pct / 100.0);
+    let armed = c.v2_rate_split_arm_pct > 0.0 && pos.peak >= pos.entry * (1.0 + c.v2_rate_split_arm_pct / 100.0);
     if armed && ctx.decision.down_split() >= c.v2_rate_split_theta {
         pos.rate_split_streak += 1;
     } else {
         pos.rate_split_streak = 0;
     }
-    (f64::from(pos.rate_split_streak) >= c.v2_rate_split_persist.trunc())
-        .then(|| "rate_split_flip:armed".to_string())
+    (f64::from(pos.rate_split_streak) >= c.v2_rate_split_persist.trunc()).then(|| "rate_split_flip:armed".to_string())
 }
 
 fn reversal_exit(ctx: &ExitContext, _: &mut Position) -> Option<String> {
@@ -106,8 +103,7 @@ fn reversal_exit(ctx: &ExitContext, _: &mut Position) -> Option<String> {
 
 fn kramers_down(ctx: &ExitContext, _: &mut Position) -> Option<String> {
     let d = ctx.decision;
-    (d.p_down > d.p_up && d.p_down > d.p_zero && d.p_down >= 0.5)
-        .then(|| "kramers_down_exit".to_string())
+    (d.p_down > d.p_up && d.p_down > d.p_zero && d.p_down >= 0.5).then(|| "kramers_down_exit".to_string())
 }
 
 fn bayesian_flip(ctx: &ExitContext, _: &mut Position) -> Option<String> {
@@ -152,11 +148,7 @@ fn evr_triage(ctx: &ExitContext, pos: &mut Position) -> Option<String> {
         if pos.evr_vetoed {
             return None;
         }
-        let share = ctx.flow.max_second_sell_share(
-            now,
-            c.v2_evr_skip_conc_window as i64,
-            c.v2_evr_volume_min_sol,
-        );
+        let share = ctx.flow.max_second_sell_share(now, c.v2_evr_skip_conc_window as i64, c.v2_evr_volume_min_sol);
         if share.is_some_and(|s| s > c.v2_evr_skip_sell_conc_min) {
             pos.evr_vetoed = true;
             return None;

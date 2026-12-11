@@ -69,8 +69,7 @@ impl V1Engine {
             let cum = p.cumulative_delta();
             strong_opposite_delta = (direction == Direction::Up && cum < -cfg.delta_threshold)
                 || (direction == Direction::Down && cum > cfg.delta_threshold);
-            delta_aligned = (direction == Direction::Up && cum > 0.0)
-                || (direction == Direction::Down && cum < 0.0);
+            delta_aligned = (direction == Direction::Up && cum > 0.0) || (direction == Direction::Down && cum < 0.0);
         }
 
         if self.trend_confidence < cfg.confidence_low {
@@ -161,8 +160,7 @@ impl V1Engine {
                     } else if direction == Direction::Up && self.trend_before_exhaustion == Direction::Down {
                         let persist_ok = s > cfg.signal_strong
                             || self.exhaustion_bar_count as f64 >= cfg.exhaustion_persist_bars.trunc();
-                        let retraced =
-                            self.exhaustion_phase_high <= 0.0 || c < self.exhaustion_phase_high * 0.998;
+                        let retraced = self.exhaustion_phase_high <= 0.0 || c < self.exhaustion_phase_high * 0.998;
                         let peaked = self.momentum_past_peak() && !self.spread_expanding;
                         if persist_ok
                             && !self.in_position
@@ -181,9 +179,8 @@ impl V1Engine {
                     self.exhaustion_phase_high = 0.0;
                     return signal;
                 }
-                let flipped = direction != Direction::None
-                    && direction != self.trend_before_exhaustion
-                    && self.ema_cross_valid;
+                let flipped =
+                    direction != Direction::None && direction != self.trend_before_exhaustion && self.ema_cross_valid;
                 let rev = [roc_zero_cross, atr_expanding, strong_opposite_delta, in_hvn_opposite || in_lvn, flipped];
                 if rev.iter().all(|x| *x) {
                     self.reversal_confirm_count += 1;
@@ -207,8 +204,7 @@ impl V1Engine {
             Regime::Reversal => {
                 self.reversal_bar_count += 1;
                 let new_dir = self.detect_direction();
-                let ema_cross =
-                    new_dir != Direction::None && new_dir != self.prev_direction && self.ema_cross_valid;
+                let ema_cross = new_dir != Direction::None && new_dir != self.prev_direction && self.ema_cross_valid;
                 let conds = [ema_cross, s > cfg.signal_strong, delta_aligned, in_hvn_current, self.spread_expanding];
                 if conds.iter().filter(|x| **x).count() >= 3 && ema_cross {
                     self.regime = Regime::Continuation;
@@ -221,10 +217,7 @@ impl V1Engine {
                         {
                             signal = Some(Signal::Buy);
                         }
-                    } else if new_dir == Direction::Down
-                        && self.prev_direction == Direction::Up
-                        && self.in_position
-                    {
+                    } else if new_dir == Direction::Down && self.prev_direction == Direction::Up && self.in_position {
                         signal = Some(Signal::Exit);
                     }
                     self.start_continuation(c);

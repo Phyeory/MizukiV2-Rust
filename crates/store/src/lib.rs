@@ -15,7 +15,9 @@ mod paths;
 mod recordings;
 
 pub use backtests::{BacktestDb, BacktestRow, CandleResult, NewBacktest, StoredTrade};
-pub use feed::{FeedDb, FeedEvent, OUTCOME_WINDOW_S, Outcome, PROFILE_TTL_S, Profile, ScreenReject, compute_tape_outcome};
+pub use feed::{
+    FeedDb, FeedEvent, OUTCOME_WINDOW_S, Outcome, PROFILE_TTL_S, Profile, ScreenReject, compute_tape_outcome,
+};
 pub use paths::{DataPaths, RecordingsCorpus};
 pub use recordings::{CalibrationCacheEntry, Recording, RecordingsDb};
 

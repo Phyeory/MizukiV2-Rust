@@ -126,7 +126,14 @@ impl Trader {
             }
             if self.book().is_buy_pending() {
                 self.event("sell_deferred", json!({"reason": reason}));
-                self.status("sell_pending", "Buy still confirming on-chain — sell fires once it lands", reason, 0.0, 0.0, None);
+                self.status(
+                    "sell_pending",
+                    "Buy still confirming on-chain — sell fires once it lands",
+                    reason,
+                    0.0,
+                    0.0,
+                    None,
+                );
                 return None;
             }
         }
@@ -175,7 +182,10 @@ impl Trader {
         loop {
             group += 1;
             let fee = self.settings().priority_fee;
-            self.event("sell_attempt_group", json!({"group": group, "fee": fee, "slippage_bps": self.wallet().slippage_bps}));
+            self.event(
+                "sell_attempt_group",
+                json!({"group": group, "fee": fee, "slippage_bps": self.wallet().slippage_bps}),
+            );
             for inner in 1..=QUOTE_RETRIES_PER_GROUP {
                 let label = format!("G{group}/Q{inner}");
                 if group > 1 || inner > 1 {
@@ -194,7 +204,8 @@ impl Trader {
                 let (Some(quote), Some(swap)) = (quote, swap) else {
                     fail_streak += 1;
                     let backoff = (0.25 * 2f64.powi(fail_streak - 1)).min(3.0);
-                    self.journal.error(&format!("[SELL FAILED {label}] quote/swap build failed — retrying in {backoff:.2}s"));
+                    self.journal
+                        .error(&format!("[SELL FAILED {label}] quote/swap build failed — retrying in {backoff:.2}s"));
                     tokio::time::sleep(Duration::from_secs_f64(backoff)).await;
                     continue;
                 };
@@ -213,12 +224,15 @@ impl Trader {
                             self.set_token(live, None);
                         } else if live == 0 && amount > probe_floor {
                             let trimmed = (amount as f64 * 0.98) as u64;
-                            self.journal.warn(&format!("[SELL AMOUNT PROBE] {label} error={err}: {amount} → {trimmed}"));
+                            self.journal
+                                .warn(&format!("[SELL AMOUNT PROBE] {label} error={err}: {amount} → {trimmed}"));
                             amount = trimmed;
                             self.set_token(trimmed, None);
                         }
                     }
-                    self.journal.warn(&format!("[SELL FAILED {label}] TX not confirmed (err={err}) — retrying with fresh quote"));
+                    self.journal.warn(&format!(
+                        "[SELL FAILED {label}] TX not confirmed (err={err}) — retrying with fresh quote"
+                    ));
                     tokio::time::sleep(Duration::from_millis(50)).await;
                     continue;
                 };
@@ -258,7 +272,15 @@ impl Trader {
     }
 
     /// A confirmed sell signature: measure proceeds and close the trade.
-    async fn book_sell(self: &Arc<Self>, sig: &str, quote: &serde_json::Value, amount: u64, reason: &str, group: u32, start: f64) -> String {
+    async fn book_sell(
+        self: &Arc<Self>,
+        sig: &str,
+        quote: &serde_json::Value,
+        amount: u64,
+        reason: &str,
+        group: u32,
+        start: f64,
+    ) -> String {
         let est = self.estimate_value();
         let quote_out = jupiter::out_amount(quote) as f64 / 1e9;
         let floor = PROCEEDS_SANITY_FRAC * quote_out.max(est);
@@ -325,7 +347,8 @@ impl Trader {
     /// The wallet is empty: prove which sale emptied it and for how much.
     pub(crate) async fn prove_sold(&self, since: f64) -> Option<Proven> {
         let last = self.wallet().last_sell_sig.clone();
-        let (mut confirmed, mut proceeds, mut fee, mut source, mut sig) = (false, None, 0.0, "price_estimate", last.clone());
+        let (mut confirmed, mut proceeds, mut fee, mut source, mut sig) =
+            (false, None, 0.0, "price_estimate", last.clone());
         if !last.is_empty() && self.signature_landed(&last).await {
             confirmed = true;
             if let Some((p, f)) = self.tx_sol_proceeds(&last).await {
@@ -398,7 +421,9 @@ impl Trader {
         if left == 0 {
             return;
         }
-        self.journal.warn(&format!("[SELL PARTIAL] {left} tokens still on-chain after confirmed sell sig={sig} — re-arming watchdog"));
+        self.journal.warn(&format!(
+            "[SELL PARTIAL] {left} tokens still on-chain after confirmed sell sig={sig} — re-arming watchdog"
+        ));
         self.event("sell_partial", json!({"sig": sig, "remaining_raw": left, "trade": closed}));
         self.set_token(left, Some(true));
         let ui = self.ui(left);

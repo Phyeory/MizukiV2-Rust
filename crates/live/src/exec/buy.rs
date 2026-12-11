@@ -90,7 +90,8 @@ impl Trader {
         self.fleet.add_reserve(required);
         self.wallet().sol_reserved = required;
 
-        let Some(quote) = jupiter::quote(&self.http, jupiter::WSOL_MINT, &self.mint, lamports, s.buy_slippage_bps).await
+        let Some(quote) =
+            jupiter::quote(&self.http, jupiter::WSOL_MINT, &self.mint, lamports, s.buy_slippage_bps).await
         else {
             self.event("buy_rejected", json!({"stage": "quote"}));
             self.fail_buy_flat("Jupiter quote failed", reason).await;
@@ -144,7 +145,10 @@ impl Trader {
             t.entry_premium_pct = Some(p);
             p
         };
-        self.event("entry_quote_premium", json!({"quote_price_sol": px, "premium_pct": premium, "quote_out_amount": out}));
+        self.event(
+            "entry_quote_premium",
+            json!({"quote_price_sol": px, "premium_pct": premium, "quote_out_amount": out}),
+        );
     }
 
     fn release_sol_reserve(&self) {
@@ -159,7 +163,8 @@ impl Trader {
         if self.book().current.is_some() {
             let on_chain = self.token_balance("confirmed").await;
             if on_chain > 0 {
-                self.journal.warn(&format!("[BUY] Reported failure but wallet holds {on_chain} tokens — adopting position"));
+                self.journal
+                    .warn(&format!("[BUY] Reported failure but wallet holds {on_chain} tokens — adopting position"));
                 {
                     let mut w = self.wallet();
                     w.token = on_chain;
@@ -239,7 +244,10 @@ impl Trader {
         let signed = self.wallet().signed_buy.clone();
         let ours = |t: &Trader| t.book().current.as_ref().is_some_and(|c| c.tx_hash_buy == sig);
         while now() < deadline {
-            if let Some(s) = signed.as_ref().filter(|_| now() - last_bcast >= CONFIRM_REBROADCAST_S && now() - start < CONFIRM_TIMEOUT_S) {
+            if let Some(s) = signed
+                .as_ref()
+                .filter(|_| now() - last_bcast >= CONFIRM_REBROADCAST_S && now() - start < CONFIRM_TIMEOUT_S)
+            {
                 last_bcast = now();
                 let (t, s) = (Arc::clone(self), s.clone());
                 tokio::spawn(async move {
@@ -249,7 +257,10 @@ impl Trader {
             if let Some(st) = self.rpcs.signature_status(sig).await {
                 if !st["err"].is_null() {
                     self.journal.error(&format!("[BUY BG] sig={sig} failed on-chain: {}", st["err"]));
-                    self.event("buy_onchain_error", json!({"sig": sig, "error": st["err"].to_string(), "elapsed_s": now() - start}));
+                    self.event(
+                        "buy_onchain_error",
+                        json!({"sig": sig, "error": st["err"].to_string(), "elapsed_s": now() - start}),
+                    );
                     break;
                 }
                 if matches!(st["confirmationStatus"].as_str(), Some("confirmed" | "finalized")) {
@@ -310,7 +321,9 @@ impl Trader {
         if settled == 0 {
             for _ in 0..3 {
                 settled = match self.tx(sig, 1).await {
-                    Some(r) => parse::token_delivered(&r, &self.mint, &self.wallet).and_then(|v| u64::try_from(v).ok()).unwrap_or(0),
+                    Some(r) => parse::token_delivered(&r, &self.mint, &self.wallet)
+                        .and_then(|v| u64::try_from(v).ok())
+                        .unwrap_or(0),
                     None => 0,
                 };
                 if settled > 0 {
@@ -320,11 +333,14 @@ impl Trader {
             }
         }
         if settled == 0 {
-            self.journal.warn(&format!("[BUY VERIFY] no on-chain read — keeping provisional {expected}; sell will re-read"));
+            self.journal
+                .warn(&format!("[BUY VERIFY] no on-chain read — keeping provisional {expected}; sell will re-read"));
             return;
         }
         if settled != expected {
-            self.journal.info(&format!("[BUY VERIFY] On-chain amount {settled} differs from quote {expected} — adopting on-chain"));
+            self.journal.info(&format!(
+                "[BUY VERIFY] On-chain amount {settled} differs from quote {expected} — adopting on-chain"
+            ));
         }
         {
             let mut w = self.wallet();

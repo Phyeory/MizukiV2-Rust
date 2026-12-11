@@ -34,7 +34,8 @@ impl Trader {
 
     async fn balance_cache(self: Arc<Self>) {
         while self.is_alive() {
-            let (sol, tok) = tokio::join!(self.sol_balance(Duration::from_millis(1200)), self.token_balance("processed"));
+            let (sol, tok) =
+                tokio::join!(self.sol_balance(Duration::from_millis(1200)), self.token_balance("processed"));
             if let Some(sol) = sol {
                 {
                     let mut w = self.wallet();
@@ -78,13 +79,22 @@ impl Trader {
                 b.cfg.no_motion_stop_seconds
             };
             self.journal.warn(&format!("[NO-MOTION STOP] No price motion for >{secs:.0}s and session idle — stopping"));
-            self.status("no_motion_stop", &format!("No price motion for {secs:.0}s — idle session stopped"), "", 0.0, 0.0, None);
+            self.status(
+                "no_motion_stop",
+                &format!("No price motion for {secs:.0}s — idle session stopped"),
+                "",
+                0.0,
+                0.0,
+                None,
+            );
             return;
         }
         if self.book().orphan_check_due() {
             let orphan = self.token_balance("confirmed").await;
             if orphan > 0 && self.book().orphan_check_due() {
-                self.journal.warn(&format!("[WATCHDOG] Wallet holds {orphan} tokens with no tracked trade — adopting and selling"));
+                self.journal.warn(&format!(
+                    "[WATCHDOG] Wallet holds {orphan} tokens with no tracked trade — adopting and selling"
+                ));
                 self.wallet().token = orphan;
                 let ui = self.ui(orphan);
                 self.with_book(|b| b.adopt_orphan(ui, now()));
@@ -155,8 +165,12 @@ impl Trader {
                 self.book().begin_close(stop.exit_reason);
                 match tokio::time::timeout(STOP_SELL_TIMEOUT, self.execute_sell(stop.exit_reason)).await {
                     Ok(Some(sig)) => self.journal.info(&format!("[STOP] Emergency sell settled (sig={sig})")),
-                    Ok(None) => self.journal.error("[STOP] Emergency sell returned without a signature — terminating anyway"),
-                    Err(_) => self.journal.error("[STOP] Emergency sell exceeded 300s — terminating; watchdog continues"),
+                    Ok(None) => {
+                        self.journal.error("[STOP] Emergency sell returned without a signature — terminating anyway")
+                    }
+                    Err(_) => {
+                        self.journal.error("[STOP] Emergency sell exceeded 300s — terminating; watchdog continues")
+                    }
                 }
             }
         }

@@ -1,9 +1,7 @@
 //! `V1Engine` state, indicator maintenance and the per-state update.
 
 use domain::numeric::py_sum;
-use domain::{
-    Direction, Engine, ExecutionPolicy, HolderFlowEvent, Regime, Signal, Snapshot, Step, Tick,
-};
+use domain::{Direction, Engine, ExecutionPolicy, HolderFlowEvent, Regime, Signal, Snapshot, Step, Tick};
 
 use crate::config::{V1Config, bars};
 use crate::kalman::KalmanMomentum;
@@ -270,8 +268,7 @@ impl V1Engine {
             _ => 0.0,
         };
         let persistence_frac = (persistence as f64 / n as f64).min(1.0);
-        let norm_momentum =
-            if long_mean_abs > 0.0 { (self.m_hat.abs() / long_mean_abs).min(2.0) / 2.0 } else { 0.0 };
+        let norm_momentum = if long_mean_abs > 0.0 { (self.m_hat.abs() / long_mean_abs).min(2.0) / 2.0 } else { 0.0 };
         let vol_expansion = if med > 0.0 { (atr / med).min(2.0) / 2.0 } else { 0.0 };
         let ema_sep_norm = (ema_sep_pct / (cfg.ema_min_spread_pct * 3.0).max(0.01)).min(1.0);
         let mut conf = cfg.confidence_w1 * persistence_frac
@@ -316,11 +313,7 @@ impl V1Engine {
     }
 
     fn update_pre_entry_stability(&mut self) {
-        let n = if self.trend_confidence >= self.cfg.confidence_very_high {
-            1
-        } else {
-            bars(self.cfg.stability_bars)
-        };
+        let n = if self.trend_confidence >= self.cfg.confidence_very_high { 1 } else { bars(self.cfg.stability_bars) };
         if self.m_hist.len() < n + 1 || self.s_hist.len() < n + 1 {
             self.pre_entry_stable_up = false;
             return;

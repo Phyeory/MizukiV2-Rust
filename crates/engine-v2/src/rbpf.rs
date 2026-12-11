@@ -6,7 +6,6 @@
 // Index loops mirror the reference linear algebra term by term.
 #![allow(clippy::needless_range_loop)]
 
-
 use domain::numeric;
 use domain::pcg64::Pcg64;
 
@@ -95,8 +94,7 @@ impl ParticleFilter {
         if self.bar_obs_r2 < 1e-30 {
             self.bar_obs_r2 = 1e-30;
         }
-        let delta_ratio =
-            if obs.delta_ratio.is_finite() { obs.delta_ratio } else { self.bar_obs_dr };
+        let delta_ratio = if obs.delta_ratio.is_finite() { obs.delta_ratio } else { self.bar_obs_dr };
         self.bar_obs_dr = (1.0 - a) * self.bar_obs_dr + a * delta_ratio;
         let bar_h = self.bar_obs_r2.ln().clamp(-15.0, 15.0);
         let bar_phi = self.bar_obs_dr.clamp(-50.0, 50.0);
@@ -132,8 +130,7 @@ impl ParticleFilter {
         let sigma_phi_post = k.sigma_phi / (2.0 * k.alpha.max(1e-6)).sqrt();
         for i in 0..self.n {
             let [_, m, _, phi, _] = self.mu[i];
-            self.regimes[i] =
-                derive_regime(m, mu_dot_post, phi, sigma_t, sigma_phi_post, k.alpha, tau_max);
+            self.regimes[i] = derive_regime(m, mu_dot_post, phi, sigma_t, sigma_phi_post, k.alpha, tau_max);
         }
 
         let mut dist = [0.0; 7];
@@ -176,22 +173,14 @@ impl ParticleFilter {
                 sigma_eff = 1e-6;
             }
             let prev_x = self.mu[i][0];
-            let drive = Drive {
-                dt: obs.dt,
-                bar_phi,
-                bar_h,
-                bar_ell: self.bar_ell,
-                sigma_eff,
-                delta_ratio,
-                jump: obs.jump,
-            };
+            let drive =
+                Drive { dt: obs.dt, bar_phi, bar_h, bar_ell: self.bar_ell, sigma_eff, delta_ratio, jump: obs.jump };
             let (mu_pred, p_pred, sig) = ukf::predict(&self.mu[i], &self.sqrt_p[i], k, &drive);
             let post = ukf::update(&mu_pred, &p_pred, &sig, obs.log_return, obs.r_meas, prev_x);
 
             let resid = obs.log_return - post.z_pred;
             let var_z = if post.pzz > 0.0 { post.pzz } else { 1e-12 };
-            let mut log_lik = -0.5 * (resid * resid) / var_z
-                - 0.5 * (2.0 * std::f64::consts::PI * var_z).ln();
+            let mut log_lik = -0.5 * (resid * resid) / var_z - 0.5 * (2.0 * std::f64::consts::PI * var_z).ln();
             if !log_lik.is_finite() {
                 log_lik = -50.0;
             }
@@ -214,9 +203,11 @@ impl ParticleFilter {
 
     fn normalise(&mut self) {
         let n = self.n;
-        let m = self.log_w.iter().copied().fold(f64::NEG_INFINITY, |acc, v| {
-            if v.is_nan() || acc.is_nan() { f64::NAN } else { acc.max(v) }
-        });
+        let m = self
+            .log_w
+            .iter()
+            .copied()
+            .fold(f64::NEG_INFINITY, |acc, v| if v.is_nan() || acc.is_nan() { f64::NAN } else { acc.max(v) });
         if !m.is_finite() {
             for i in 0..n {
                 self.log_w[i] = (1.0 / n as f64).ln();

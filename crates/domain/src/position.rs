@@ -16,12 +16,7 @@ pub fn confidence_lerp(low_val: f64, high_val: f64, confidence: f64, conf_low: f
 
 /// Confidence-scaled take-profit percent (static `takeprofit_pct` when the
 /// low/high band is unset).
-pub fn effective_takeprofit_pct(
-    takeprofit_pct: f64,
-    low: f64,
-    high: f64,
-    lerp: impl Fn(f64, f64) -> f64,
-) -> f64 {
+pub fn effective_takeprofit_pct(takeprofit_pct: f64, low: f64, high: f64, lerp: impl Fn(f64, f64) -> f64) -> f64 {
     if low > 0.0 || high > 0.0 {
         let lo = if low > 0.0 { low } else { takeprofit_pct };
         let hi = if high > 0.0 { high } else { 100.0 };

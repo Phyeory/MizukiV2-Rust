@@ -106,14 +106,17 @@ impl Host for Spawner {
 }
 
 fn forward(app: &Arc<AppState>, cand: Candidate) -> bool {
-    let pushed = app.autofeed_tx.send(json!({"type": "autofeed_candidate", "candidate": cand, "timestamp": now()}).to_string());
+    let pushed =
+        app.autofeed_tx.send(json!({"type": "autofeed_candidate", "candidate": cand, "timestamp": now()}).to_string());
     tracing::info!("[AutoFeed] Forward ${} to {} WS clients", cand.symbol, pushed.unwrap_or(0));
     if app.keys.pubkey().is_none() {
         tracing::warn!("[AutoFeed] No backend private key — skipping server-side spawn");
         return false;
     }
     let Some(buy_size) = app.settings.buy_size() else {
-        tracing::warn!("[AutoFeed] No buy size pushed from the dashboard (POST /api/live/trade_settings) — skipping spawn");
+        tracing::warn!(
+            "[AutoFeed] No buy size pushed from the dashboard (POST /api/live/trade_settings) — skipping spawn"
+        );
         return false;
     };
     let pending = &app.counters.pending_spawns;
@@ -167,7 +170,9 @@ async fn spawn(app: Arc<AppState>, cand: Candidate, buy_size: f64) {
         Outcome::Refused(r) => {
             app.counters.spawn_failed.fetch_add(1, Ordering::Relaxed);
             let reason = match &r {
-                create::Refused::Failed(m) if m.contains("mint_history_required") => "mint_history_required".to_string(),
+                create::Refused::Failed(m) if m.contains("mint_history_required") => {
+                    "mint_history_required".to_string()
+                }
                 create::Refused::Failed(_) => "creation_error".to_string(),
                 _ => "not_started".to_string(),
             };

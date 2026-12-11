@@ -6,8 +6,8 @@ use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::conn::{now, ro, rw};
 use crate::Result;
+use crate::conn::{now, ro, rw};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS backtests (
@@ -238,9 +238,26 @@ impl BacktestDb {
             )?;
             for r in b.candles {
                 st.execute(params![
-                    id, r.time, r.open, r.high, r.low, r.close, r.volume, r.regime, r.direction, r.signal,
-                    r.signal_strength, r.ema_fast, r.ema_slow, r.atr, r.roc, r.confidence, r.trade_action,
-                    r.trade_label, r.balance, r.unrealized_pnl
+                    id,
+                    r.time,
+                    r.open,
+                    r.high,
+                    r.low,
+                    r.close,
+                    r.volume,
+                    r.regime,
+                    r.direction,
+                    r.signal,
+                    r.signal_strength,
+                    r.ema_fast,
+                    r.ema_slow,
+                    r.atr,
+                    r.roc,
+                    r.confidence,
+                    r.trade_action,
+                    r.trade_label,
+                    r.balance,
+                    r.unrealized_pnl
                 ])?;
             }
             let mut st = tx.prepare(

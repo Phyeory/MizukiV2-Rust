@@ -201,9 +201,12 @@ impl LiveSession {
 
         let tf = Timeframe::parse(&self.timeframe).unwrap_or(Timeframe(1));
         let mut agg = CandleAggregator::new(tf, 2000);
-        let hist = tokio::time::timeout(Duration::from_secs(15), sources::pumpfun::historical_candles(&self.mint, &self.timeframe, 500))
-            .await
-            .unwrap_or_default();
+        let hist = tokio::time::timeout(
+            Duration::from_secs(15),
+            sources::pumpfun::historical_candles(&self.mint, &self.timeframe, 500),
+        )
+        .await
+        .unwrap_or_default();
         if let Some(last) = hist.last() {
             let _ = db_tx.send(DbWrite::Batch(hist.clone()));
             let mut strategy = Vec::with_capacity(hist.len());
@@ -328,8 +331,12 @@ impl LiveSession {
     /// Summed stats over the fleet.
     pub fn fleet_stats(&self) -> Value {
         let keys = [
-            "total_pnl_sol", "total_cash_pnl_sol", "total_fees_sol", "total_rent_sol",
-            "wallet_delta_sol", "wallet_delta_ex_rent_sol",
+            "total_pnl_sol",
+            "total_cash_pnl_sol",
+            "total_fees_sol",
+            "total_rent_sol",
+            "wallet_delta_sol",
+            "wallet_delta_ex_rent_sol",
         ];
         let mut sums = [0.0f64; 6];
         let (mut trades, mut wins, mut losses) = (0u64, 0u64, 0u64);
@@ -344,7 +351,8 @@ impl LiveSession {
             losses += s["losing_trades"].as_u64().unwrap_or(0);
             engines.push(json!({"engine_version": v, "stats": s}));
         }
-        let mut out = json!({"total_trades": trades, "winning_trades": wins, "losing_trades": losses, "engines": engines});
+        let mut out =
+            json!({"total_trades": trades, "winning_trades": wins, "losing_trades": losses, "engines": engines});
         for (i, k) in keys.iter().enumerate() {
             out[*k] = sums[i].into();
         }

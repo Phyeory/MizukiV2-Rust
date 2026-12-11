@@ -27,7 +27,8 @@ pub async fn get_json(url: &str, query: &[(&str, &str)], timeout: Duration) -> O
 /// GET → (HTTP status, JSON body when 200 and parseable); status 0 when
 /// the request itself failed.
 pub async fn get_json_status(url: &str, query: &[(&str, &str)], timeout: Duration) -> (u16, Option<Value>) {
-    let Ok(r) = client().get(url).query(query).header("Accept", "application/json").timeout(timeout).send().await else {
+    let Ok(r) = client().get(url).query(query).header("Accept", "application/json").timeout(timeout).send().await
+    else {
         return (0, None);
     };
     let status = r.status().as_u16();

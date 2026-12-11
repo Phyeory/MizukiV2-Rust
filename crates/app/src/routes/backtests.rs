@@ -55,7 +55,8 @@ fn options(app: &AppState, b: &Map<String, Value>, persist: Persist) -> Result<(
 }
 
 async fn run(State(app): AppState_, axum::Json(b): axum::Json<Map<String, Value>>) -> Response {
-    let Some(id) = b.get("recording_id").and_then(|v| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok()))) else {
+    let Some(id) = b.get("recording_id").and_then(|v| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+    else {
         return err(StatusCode::BAD_REQUEST, "recording_id is required");
     };
     let (ctx, opts) = match options(&app, &b, Persist::Full) {
@@ -81,7 +82,8 @@ async fn batch(State(app): AppState_, body: Option<axum::Json<Map<String, Value>
     opts.batch_id = Some(batch_id.clone());
     let ids: Option<Vec<i64>> =
         b.get("recording_ids").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_i64).collect());
-    let truthy = |k: &str| b.get(k).is_some_and(|v| v.as_bool().unwrap_or(false) || v.as_f64().is_some_and(|x| x != 0.0));
+    let truthy =
+        |k: &str| b.get(k).is_some_and(|v| v.as_bool().unwrap_or(false) || v.as_f64().is_some_and(|x| x != 0.0));
     let days = f(&b, "last_days", 0.0);
     let window = if truthy("last_night") {
         Window::LastNight

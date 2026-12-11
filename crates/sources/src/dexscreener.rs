@@ -24,7 +24,11 @@ pub async fn search(query: &str) -> Option<Value> {
     let d = get_json(&format!("{BASE}/latest/dex/search"), &[("q", query)], T).await?;
     let pairs = solana_pairs(&d);
     let q = query.to_lowercase();
-    pairs.iter().find(|p| lower(&p["pairAddress"]) == q || lower(&p["baseToken"]["address"]) == q).or(pairs.first()).cloned()
+    pairs
+        .iter()
+        .find(|p| lower(&p["pairAddress"]) == q || lower(&p["baseToken"]["address"]) == q)
+        .or(pairs.first())
+        .cloned()
 }
 
 /// First Solana pair of a token.
@@ -72,9 +76,21 @@ pub fn info_from_pair(pair: &Value) -> Value {
     let base = &pair["baseToken"];
     let info = &pair["info"];
     let social = |kind: &str| {
-        info["socials"].as_array().into_iter().flatten().find(|x| x["type"] == kind).map(|x| s(&x["url"])).unwrap_or_default()
+        info["socials"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|x| x["type"] == kind)
+            .map(|x| s(&x["url"]))
+            .unwrap_or_default()
     };
-    let site = info["websites"].as_array().into_iter().flatten().map(|w| s(&w["url"])).find(|u| !u.is_empty()).unwrap_or_default();
+    let site = info["websites"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|w| s(&w["url"]))
+        .find(|u| !u.is_empty())
+        .unwrap_or_default();
     let mcap = if f(&pair["marketCap"]) != 0.0 { f(&pair["marketCap"]) } else { f(&pair["fdv"]) };
     json!({
         "mint": s(&base["address"]),

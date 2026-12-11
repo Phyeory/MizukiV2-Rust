@@ -65,7 +65,12 @@ pub async fn resolve(mint: &str, force: bool) -> Option<PoolResolution> {
             return Some(r);
         }
     }
-    let search = crate::http::get_json(&format!("{}/latest/dex/search", dexscreener::BASE), &[("q", mint)], Duration::from_secs(15)).await;
+    let search = crate::http::get_json(
+        &format!("{}/latest/dex/search", dexscreener::BASE),
+        &[("q", mint)],
+        Duration::from_secs(15),
+    )
+    .await;
     let pair = search.and_then(|d| d["pairs"].as_array()?.iter().find(|p| p["dexId"] == "pumpswap").cloned());
     let mut resolved = None;
     if let Some(pair) = pair.filter(|p| !s(&p["pairAddress"]).is_empty()) {
@@ -74,7 +79,11 @@ pub async fn resolve(mint: &str, force: bool) -> Option<PoolResolution> {
             let vq = basis::decode_virtual_quote_lamports(&data);
             let base_ok = basis::pool_base_mint(&data).is_some_and(|b| chain::Pubkey(b).to_string() == mint);
             if vq == 0 || base_ok {
-                resolved = Some(PoolResolution { pool_address: addr, v_sol: vq as f64 / 1e9, pair_created_at: created_at(&pair) });
+                resolved = Some(PoolResolution {
+                    pool_address: addr,
+                    v_sol: vq as f64 / 1e9,
+                    pair_created_at: created_at(&pair),
+                });
             }
         }
     }
@@ -92,7 +101,8 @@ pub async fn prewarm(mints: &[String]) -> usize {
         return 0;
     }
     let cached = |m: &String| CACHE.lock().ok().is_some_and(|c| c.as_ref().is_some_and(|c| c.contains_key(m)));
-    let mut fresh: Vec<&String> = mints.iter().filter(|m| !m.is_empty() && !cached(m) && sidecar_load(m).is_none()).collect();
+    let mut fresh: Vec<&String> =
+        mints.iter().filter(|m| !m.is_empty() && !cached(m) && sidecar_load(m).is_none()).collect();
     fresh.sort();
     fresh.dedup();
     let rpc = RpcClient::public();
@@ -121,7 +131,11 @@ pub async fn prewarm(mints: &[String]) -> usize {
             let r = match by_mint.get(m).filter(|p| !s(&p["pairAddress"]).is_empty()) {
                 Some(p) => {
                     let addr = s(&p["pairAddress"]);
-                    PoolResolution { v_sol: vq.get(&addr).copied().unwrap_or(0) as f64 / 1e9, pool_address: addr, pair_created_at: created_at(p) }
+                    PoolResolution {
+                        v_sol: vq.get(&addr).copied().unwrap_or(0) as f64 / 1e9,
+                        pool_address: addr,
+                        pair_created_at: created_at(p),
+                    }
                 }
                 None => PoolResolution { pool_address: String::new(), v_sol: 0.0, pair_created_at: None },
             };

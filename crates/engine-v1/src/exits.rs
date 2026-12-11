@@ -19,9 +19,12 @@ impl V1Engine {
 
     pub(crate) fn effective_takeprofit_pct(&self) -> f64 {
         let c = &self.cfg;
-        domain::position::effective_takeprofit_pct(c.takeprofit_pct, c.takeprofit_pct_low, c.takeprofit_pct_high, |lo, hi| {
-            self.confidence_lerp(lo, hi)
-        })
+        domain::position::effective_takeprofit_pct(
+            c.takeprofit_pct,
+            c.takeprofit_pct_low,
+            c.takeprofit_pct_high,
+            |lo, hi| self.confidence_lerp(lo, hi),
+        )
     }
 
     /// Signed: negative = hard stop, positive = trailing; 0 = off.

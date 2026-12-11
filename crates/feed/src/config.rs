@@ -173,10 +173,11 @@ impl AutofeedConfig {
                 continue;
             }
             if let Some(old) = cur.get_mut(k)
-                && old != v {
-                    *old = v.clone();
-                    changed.push(k.clone());
-                }
+                && old != v
+            {
+                *old = v.clone();
+                changed.push(k.clone());
+            }
         }
         if !changed.is_empty() {
             *self = serde_json::from_value(Value::Object(cur))?;

@@ -176,13 +176,16 @@ impl RpcClient {
 
     /// `getAccountInfo` → raw data (None when the account does not exist).
     pub async fn account(&self, address: &str) -> Result<Option<Vec<u8>>, RpcError> {
-        let r = self.call("getAccountInfo", json!([address, {"encoding": "base64", "commitment": "processed"}])).await?;
+        let r =
+            self.call("getAccountInfo", json!([address, {"encoding": "base64", "commitment": "processed"}])).await?;
         Ok(r.get("value").filter(|v| !v.is_null()).and_then(|v| crate::accounts::b64_data(&v["data"])))
     }
 
     /// `getMultipleAccounts` → raw data per address.
     pub async fn accounts(&self, addresses: &[String]) -> Result<Vec<Option<Vec<u8>>>, RpcError> {
-        let r = self.call("getMultipleAccounts", json!([addresses, {"encoding": "base64", "commitment": "processed"}])).await?;
+        let r = self
+            .call("getMultipleAccounts", json!([addresses, {"encoding": "base64", "commitment": "processed"}]))
+            .await?;
         let vals = r.get("value").and_then(Value::as_array).cloned().unwrap_or_default();
         Ok(vals.iter().map(|v| v.get("data").and_then(crate::accounts::b64_data)).collect())
     }

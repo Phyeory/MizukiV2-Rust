@@ -98,7 +98,11 @@ impl CandleAggregator {
             buy_volume: if is_buy == Some(true) { volume } else { 0.0 },
             sell_volume: if is_buy == Some(false) { volume } else { 0.0 },
             pool_sol: if pool_sol > 0.0 { pool_sol } else { prev.map_or(pool_sol, |p| p.pool_sol) },
-            market_cap_usd: if market_cap_usd > 0.0 { market_cap_usd } else { prev.map_or(market_cap_usd, |p| p.market_cap_usd) },
+            market_cap_usd: if market_cap_usd > 0.0 {
+                market_cap_usd
+            } else {
+                prev.map_or(market_cap_usd, |p| p.market_cap_usd)
+            },
         };
         let Some(cur) = self.current.as_mut() else {
             let c = fresh(bucket, None);
@@ -155,7 +159,10 @@ mod tests {
         let mut a = CandleAggregator::new(Timeframe(1), 10);
         assert!(a.process(1.0, 1.0, 10.2, false, Some(true), 30.0, 0.0).is_new);
         let u = a.process(2.0, 2.0, 10.7, false, Some(false), 0.0, 0.0);
-        assert_eq!((u.candle.high, u.candle.buy_volume, u.candle.sell_volume, u.candle.pool_sol), (2.0, 1.0, 2.0, 30.0));
+        assert_eq!(
+            (u.candle.high, u.candle.buy_volume, u.candle.sell_volume, u.candle.pool_sol),
+            (2.0, 1.0, 2.0, 30.0)
+        );
         // flat synthetic print in the next second: no ghost candle
         assert!(!a.process(2.0, 0.0, 11.1, true, None, 0.0, 0.0).is_new);
         let u = a.process(2.5, 0.0, 12.0, true, None, 0.0, 0.0);

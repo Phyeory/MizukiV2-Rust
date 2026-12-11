@@ -92,18 +92,12 @@ pub struct ExecutionPolicy {
 /// Exit classes eligible for a deferred fill under `exit_delay_armed_only`.
 /// The loss book (kelly_flat, evr_triage, kramers_down_exit, dev_sell_exit,
 /// recording_ended) always fills at the signal instant.
-pub const ARMED_EXIT_REASONS: [&str; 5] = [
-    "gain_retrace",
-    "rate_split_flip:armed",
-    "tp_v2",
-    "breakeven_scratch",
-    "reversal_exit",
-];
+pub const ARMED_EXIT_REASONS: [&str; 5] =
+    ["gain_retrace", "rate_split_flip:armed", "tp_v2", "breakeven_scratch", "reversal_exit"];
 
 impl ExecutionPolicy {
     pub fn defers_exit(&self, reason: &str) -> bool {
-        self.exit_delay_seconds > 0.0
-            && (!self.exit_delay_armed_only || ARMED_EXIT_REASONS.contains(&reason))
+        self.exit_delay_seconds > 0.0 && (!self.exit_delay_armed_only || ARMED_EXIT_REASONS.contains(&reason))
     }
 }
 

@@ -90,7 +90,8 @@ pub fn finish_stale_now(app: &AppState, stale_seconds: f64) -> Value {
     let t = now();
     let mut fixed = Vec::new();
     let recs = app.recordings.list().unwrap_or_default();
-    let active: Vec<i64> = lock(&app.recorders).keys().copied().chain(lock(&app.live_recording_ids).iter().copied()).collect();
+    let active: Vec<i64> =
+        lock(&app.recorders).keys().copied().chain(lock(&app.live_recording_ids).iter().copied()).collect();
     for r in recs.iter().filter(|r| r.status == "recording" && !active.contains(&r.id)) {
         if r.started_at > 0.0 && t - r.started_at < stale_seconds.max(30.0) {
             continue;
@@ -149,7 +150,13 @@ async fn start(State(app): AppState_, axum::Json(b): axum::Json<StartBody>) -> R
     let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
     lock(&app.recorders).insert(
         rec_id,
-        Recorder { mint: mint.clone(), token_name: name.clone(), token_symbol: symbol.clone(), timeframe: b.timeframe.clone(), stop: stop_tx },
+        Recorder {
+            mint: mint.clone(),
+            token_name: name.clone(),
+            token_symbol: symbol.clone(),
+            timeframe: b.timeframe.clone(),
+            stop: stop_tx,
+        },
     );
     tokio::spawn(record(Arc::clone(&app), rec_id, mint.clone(), info, source, b.timeframe.clone(), tf, stop_rx));
     ok(json!({
@@ -174,9 +181,10 @@ async fn record(
         .flatten();
     let mut devflow = sources::devflow::DevFlow::watch(&mint, pool);
     let mut agg = CandleAggregator::new(tf, 2000);
-    let hist = tokio::time::timeout(Duration::from_secs(15), sources::pumpfun::historical_candles(&mint, &tf_name, 500))
-        .await
-        .unwrap_or_default();
+    let hist =
+        tokio::time::timeout(Duration::from_secs(15), sources::pumpfun::historical_candles(&mint, &tf_name, 500))
+            .await
+            .unwrap_or_default();
     if let Some(last) = hist.last() {
         let _ = app.recordings.insert_candles(rec_id, &hist);
         agg.process(last.close, 0.0, last.time as f64, false, None, 0.0, 0.0);

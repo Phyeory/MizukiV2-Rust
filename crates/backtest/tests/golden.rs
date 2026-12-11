@@ -22,13 +22,15 @@ fn close(a: f64, b: f64) -> bool {
 #[test]
 fn driver_matches_python() {
     let dir = tempfile::tempdir().unwrap();
-    let mut gz = flate2::read::GzDecoder::new(std::fs::File::open(fixtures().join("calibration/calib_subset.db.gz")).unwrap());
+    let mut gz =
+        flate2::read::GzDecoder::new(std::fs::File::open(fixtures().join("calibration/calib_subset.db.gz")).unwrap());
     let mut bytes = Vec::new();
     gz.read_to_end(&mut bytes).unwrap();
     let paths = DataPaths::in_dir(dir.path());
     std::fs::write(&paths.unseen_db, bytes).unwrap();
     let ctx = Context::new(&paths, RecordingsCorpus::Unseen, None);
-    let cases: Vec<Value> = serde_json::from_slice(&std::fs::read(fixtures().join("backtest/expected.json")).unwrap()).unwrap();
+    let cases: Vec<Value> =
+        serde_json::from_slice(&std::fs::read(fixtures().join("backtest/expected.json")).unwrap()).unwrap();
 
     let mut errs = Vec::new();
     for c in &cases {
@@ -42,9 +44,10 @@ fn driver_matches_python() {
         let got = run_one(&ctx, rid, &opts).unwrap();
         let tag = format!("v{} {} rec{rid}", opts.version, c["params"]);
         if let Some(src) = c["source"].as_str()
-            && got.calibration["source"] != src {
-                errs.push(format!("{tag}: calibration source {} vs {src}", got.calibration["source"]));
-            }
+            && got.calibration["source"] != src
+        {
+            errs.push(format!("{tag}: calibration source {} vs {src}", got.calibration["source"]));
+        }
         let want = c["trades"].as_array().unwrap();
         if want.len() != got.trades.len() {
             errs.push(format!("{tag}: {} trades vs python {}", got.trades.len(), want.len()));

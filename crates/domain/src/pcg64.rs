@@ -67,11 +67,7 @@ fn mix(x: u32, y: u32) -> u32 {
 
 /// `SeedSequence(seed).generate_state(n_words, np.uint64)`.
 fn seed_sequence_u64(seed: u64, n_words: usize) -> Vec<u64> {
-    let entropy: Vec<u32> = if seed >> 32 == 0 {
-        vec![seed as u32]
-    } else {
-        vec![seed as u32, (seed >> 32) as u32]
-    };
+    let entropy: Vec<u32> = if seed >> 32 == 0 { vec![seed as u32] } else { vec![seed as u32, (seed >> 32) as u32] };
     let mut pool = [0u32; POOL_SIZE];
     let mut hc = INIT_A;
     for (i, slot) in pool.iter_mut().enumerate() {
@@ -94,10 +90,7 @@ fn seed_sequence_u64(seed: u64, n_words: usize) -> Vec<u64> {
             v ^ (v >> XSHIFT)
         })
         .collect();
-    words32
-        .chunks(2)
-        .map(|w| u64::from(w[0]) | (u64::from(w[1]) << 32))
-        .collect()
+    words32.chunks(2).map(|w| u64::from(w[0]) | (u64::from(w[1]) << 32)).collect()
 }
 
 #[cfg(test)]

@@ -92,7 +92,9 @@ async fn dex_poll(query: String, poll: Duration, tx: mpsc::Sender<Trade>) {
 /// Paced single-endpoint reads for pool loads (gentle on public RPC).
 fn gated_rpc() -> &'static RpcClient {
     static RPC: OnceLock<RpcClient> = OnceLock::new();
-    RPC.get_or_init(|| RpcClient::new(&chain::READ_RPCS, Duration::from_millis(400)).with_timeout(Duration::from_secs(10)))
+    RPC.get_or_init(|| {
+        RpcClient::new(&chain::READ_RPCS, Duration::from_millis(400)).with_timeout(Duration::from_secs(10))
+    })
 }
 
 /// Live state of one PumpSwap pool.
@@ -121,9 +123,12 @@ impl Pool {
         let rpc = gated_rpc();
         let data = rpc.account(pair).await.map_err(|_| LoadError::Transient)?.ok_or(LoadError::NotPumpSwap)?;
         let acct = accounts::decode_pool(&data).ok_or(LoadError::NotPumpSwap)?;
-        let keys = [acct.base_mint, acct.quote_mint, acct.pool_base_token_account, acct.pool_quote_token_account].map(|k| k.to_string());
+        let keys = [acct.base_mint, acct.quote_mint, acct.pool_base_token_account, acct.pool_quote_token_account]
+            .map(|k| k.to_string());
         let vals = rpc.accounts(&keys).await.map_err(|_| LoadError::Transient)?;
-        let [Some(bm), Some(qm), Some(bv), Some(qv)] = <[Option<Vec<u8>>; 4]>::try_from(vals).map_err(|_| LoadError::NotPumpSwap)? else {
+        let [Some(bm), Some(qm), Some(bv), Some(qv)] =
+            <[Option<Vec<u8>>; 4]>::try_from(vals).map_err(|_| LoadError::NotPumpSwap)?
+        else {
             return Err(LoadError::NotPumpSwap);
         };
         let num = |o: Option<u64>| o.ok_or(LoadError::NotPumpSwap);
@@ -275,9 +280,10 @@ async fn pumpswap(pair: String, tx: mpsc::Sender<Trade>) {
         };
         pool.refresh_market_caps(&pair).await;
         if let Some(t) = pool.trade(false, 0, 0)
-            && tx.send(t).await.is_err() {
-                return;
-            }
+            && tx.send(t).await.is_err()
+        {
+            return;
+        }
         let hub = AccountHub::shared();
         let base_acct = pool.acct.pool_base_token_account.to_string();
         let mut base_sub = hub.subscribe(&base_acct);

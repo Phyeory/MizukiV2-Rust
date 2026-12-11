@@ -58,7 +58,13 @@ pub struct QualityVerdict {
 
 impl QualityVerdict {
     fn new(mint: &str) -> Self {
-        QualityVerdict { mint: mint.into(), verdict: "unavailable".into(), reasons: Vec::new(), metrics: Map::new(), source: "chain".into() }
+        QualityVerdict {
+            mint: mint.into(),
+            verdict: "unavailable".into(),
+            reasons: Vec::new(),
+            metrics: Map::new(),
+            source: "chain".into(),
+        }
     }
 
     fn unavailable(mint: &str, reason: &str) -> Self {
@@ -121,7 +127,10 @@ pub fn evaluate_trades(trades: &[Swap], cfg: &QualityConfig, mint: &str) -> Qual
     m.insert("unique_traders".into(), json!(unique));
     m.insert("top_wallet_volume_share".into(), json!(py_round(top_wallet, 6)));
     m.insert("window_seconds".into(), json!(((last.time - first.time) as i64).max(0)));
-    m.insert("price_change_pct".into(), if p0 > 0.0 { json!(py_round((p1 / p0 - 1.0) * 100.0, 4)) } else { Value::Null });
+    m.insert(
+        "price_change_pct".into(),
+        if p0 > 0.0 { json!(py_round((p1 / p0 - 1.0) * 100.0, 4)) } else { Value::Null },
+    );
 
     if dust > cfg.max_dust_share && med < cfg.min_median_trade_sol {
         v.reasons.push(format!("dust_farm_{:.0}pct_med{med:.5}", dust * 100.0));
@@ -140,7 +149,13 @@ pub fn evaluate_trades(trades: &[Swap], cfg: &QualityConfig, mint: &str) -> Qual
 fn signer(tx: &Value) -> String {
     let mut signers: Vec<&str> = tx["transaction"]["message"]["accountKeys"]
         .as_array()
-        .map(|keys| keys.iter().filter(|k| k["signer"] == true).filter_map(|k| k["pubkey"].as_str()).filter(|s| !s.is_empty()).collect())
+        .map(|keys| {
+            keys.iter()
+                .filter(|k| k["signer"] == true)
+                .filter_map(|k| k["pubkey"].as_str())
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
         .unwrap_or_default();
     signers.sort_unstable();
     signers.first().map_or_else(String::new, |s| (*s).to_string())
@@ -157,7 +172,8 @@ pub async fn probe(mint: &str, cfg: &QualityConfig) -> QualityVerdict {
         return QualityVerdict { verdict: "pass".into(), source: "disabled".into(), ..QualityVerdict::new(mint) };
     }
     let pairs = dexscreener::pairs_by_mints(&[mint.to_string()]).await.remove(mint).unwrap_or_default();
-    let pumps: Vec<&Value> = pairs.iter().filter(|p| p["dexId"] == "pumpswap" && !s(&p["pairAddress"]).is_empty()).collect();
+    let pumps: Vec<&Value> =
+        pairs.iter().filter(|p| p["dexId"] == "pumpswap" && !s(&p["pairAddress"]).is_empty()).collect();
     let pair = pumps
         .iter()
         .find(|p| p["quoteToken"]["address"] == WSOL_MINT)
@@ -181,7 +197,13 @@ pub async fn probe(mint: &str, cfg: &QualityConfig) -> QualityVerdict {
         return QualityVerdict::unavailable(mint, "no_trade_data");
     };
     let rpc = RpcClient::public();
-    let scan = Scan { rpc: &rpc, deadline: Instant::now() + Duration::from_secs_f64(cfg.timeout_seconds), lower, upper, max_sigs: cfg.max_swaps };
+    let scan = Scan {
+        rpc: &rpc,
+        deadline: Instant::now() + Duration::from_secs_f64(cfg.timeout_seconds),
+        lower,
+        upper,
+        max_sigs: cfg.max_swaps,
+    };
     let parse = |tx: &Value| {
         swaps::parse_pool_swap(tx, mint, &quote_mint, q2s, 0.0).map(|p| Swap {
             time: p.time as f64,

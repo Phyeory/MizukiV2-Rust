@@ -99,7 +99,8 @@ pub struct RunSummary {
 }
 
 fn stored(t: &SimTrade) -> StoredTrade {
-    let snap = |s: &Option<domain::Snapshot>| s.as_ref().and_then(|s| serde_json::to_value(s).ok()).unwrap_or(json!({}));
+    let snap =
+        |s: &Option<domain::Snapshot>| s.as_ref().and_then(|s| serde_json::to_value(s).ok()).unwrap_or(json!({}));
     StoredTrade {
         entry_time: Some(t.entry_time),
         entry_price: Some(t.entry_price),

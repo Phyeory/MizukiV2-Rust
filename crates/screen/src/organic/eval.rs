@@ -14,8 +14,25 @@ use serde_json::{Map, Value, json};
 
 /// Funders whose name marks a CEX hot wallet (not a cluster).
 pub const EXCHANGE_FUNDER_TOKENS: [&str; 19] = [
-    "coinbase", "kraken", "binance", "okx", "bybit", "kucoin", "gate", "mexc", "bitget", "crypto.com", "fixedfloat",
-    "changenow", "simpleswap", "robinhood", "revolut", "bitfinex", "htx", "upbit", "bithumb",
+    "coinbase",
+    "kraken",
+    "binance",
+    "okx",
+    "bybit",
+    "kucoin",
+    "gate",
+    "mexc",
+    "bitget",
+    "crypto.com",
+    "fixedfloat",
+    "changenow",
+    "simpleswap",
+    "robinhood",
+    "revolut",
+    "bitfinex",
+    "htx",
+    "upbit",
+    "bithumb",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -204,11 +221,18 @@ pub struct Evaluation {
 }
 
 /// Verdict, reasons, metrics and a 0–100 risk score from canonical rows.
-pub fn evaluate_holders(holders: &[Holder], creator: &str, cfg: &ScreenConfig, token_age_minutes: Option<f64>, total_holders: i64) -> Evaluation {
+pub fn evaluate_holders(
+    holders: &[Holder],
+    creator: &str,
+    cfg: &ScreenConfig,
+    token_age_minutes: Option<f64>,
+    total_holders: i64,
+) -> Evaluation {
     let aged = token_age_minutes.is_some_and(|a| a > cfg.aged_token_hours * 60.0);
     let all: Vec<&Holder> = holders.iter().filter(|h| h.pct > 0.0).collect();
     let creator_rows: Vec<&Holder> = all.iter().copied().filter(|h| h.is_creator).collect();
-    let mut hs: Vec<&Holder> = all.iter().copied().filter(|h| !(cfg.exclude_creator_holdings && h.is_creator)).collect();
+    let mut hs: Vec<&Holder> =
+        all.iter().copied().filter(|h| !(cfg.exclude_creator_holdings && h.is_creator)).collect();
     hs.sort_by(|a, b| b.pct.total_cmp(&a.pct));
     let top: Vec<&Holder> = hs.iter().copied().take(10).collect();
     let mut reasons: Vec<String> = Vec::new();
@@ -242,7 +266,8 @@ pub fn evaluate_holders(holders: &[Holder], creator: &str, cfg: &ScreenConfig, t
         reasons.push(format!("top10_{:.1}pct", top10_sum * 100.0));
     }
     if !aged
-        && token_age_minutes.is_some_and(|a| cfg.young_bundle_max_age_hours > 0.0 && a <= cfg.young_bundle_max_age_hours * 60.0)
+        && token_age_minutes
+            .is_some_and(|a| cfg.young_bundle_max_age_hours > 0.0 && a <= cfg.young_bundle_max_age_hours * 60.0)
         && total_holders >= cfg.young_bundle_min_holders
         && top10_sum < cfg.young_bundle_top10_max
     {
@@ -251,7 +276,8 @@ pub fn evaluate_holders(holders: &[Holder], creator: &str, cfg: &ScreenConfig, t
 
     // identical holdings
     let pcts: Vec<f64> = top.iter().map(|h| h.pct).collect();
-    let ident: Vec<Vec<usize>> = cluster_by(&pcts, cfg.identical_rel_tol).into_iter().filter(|c| c.len() >= cfg.identical_min_holders).collect();
+    let ident: Vec<Vec<usize>> =
+        cluster_by(&pcts, cfg.identical_rel_tol).into_iter().filter(|c| c.len() >= cfg.identical_min_holders).collect();
     let identical_max = ident.iter().map(Vec::len).max().unwrap_or(0);
     let identical_supply = ident.iter().map(|c| supply(&top, c)).fold(0.0, f64::max);
     m.insert("identical_cluster".into(), json!(identical_max));
@@ -325,7 +351,8 @@ pub fn evaluate_holders(holders: &[Holder], creator: &str, cfg: &ScreenConfig, t
         dev_pct = hs.iter().filter(|h| h.owner == creator).map(|h| h.pct).fold(0.0, f64::max);
     }
     m.insert("dev_pct".into(), json!(py_round(dev_pct, 6)));
-    let dev_reason = (!cfg.exclude_creator_holdings && dev_pct > cfg.max_dev_hold_pct).then(|| format!("dev_hold_{:.1}pct", dev_pct * 100.0));
+    let dev_reason = (!cfg.exclude_creator_holdings && dev_pct > cfg.max_dev_hold_pct)
+        .then(|| format!("dev_hold_{:.1}pct", dev_pct * 100.0));
     reasons.extend(dev_reason.clone());
 
     // dominant cluster
@@ -345,7 +372,8 @@ pub fn evaluate_holders(holders: &[Holder], creator: &str, cfg: &ScreenConfig, t
     if fresh.len() >= fresh_min {
         clusters.push(("fresh", fresh_supply));
     }
-    let (dom_kind, dom_supply) = clusters.iter().fold(("", 0.0), |best, c| if c.1 > best.1 || best.0.is_empty() { *c } else { best });
+    let (dom_kind, dom_supply) =
+        clusters.iter().fold(("", 0.0), |best, c| if c.1 > best.1 || best.0.is_empty() { *c } else { best });
     m.insert("dominant_cluster".into(), json!(dom_kind));
     m.insert("dominant_cluster_supply".into(), json!(py_round(dom_supply, 6)));
     if dom_supply > cluster_cap {
@@ -364,7 +392,9 @@ pub fn evaluate_holders(holders: &[Holder], creator: &str, cfg: &ScreenConfig, t
         if w_sol.len() >= cfg.balance_cluster_min {
             let sols: Vec<f64> = w_sol.iter().map(|h| h.sol).collect();
             for c in cluster_by(&sols, cfg.balance_rel_tol) {
-                if c.len() >= cfg.balance_cluster_min && c.iter().map(|&i| sols[i]).fold(f64::INFINITY, f64::min) <= cfg.balance_max_sol {
+                if c.len() >= cfg.balance_cluster_min
+                    && c.iter().map(|&i| sols[i]).fold(f64::INFINITY, f64::min) <= cfg.balance_max_sol
+                {
                     union.extend(c.iter().map(|&i| w_sol[i].owner.as_str()));
                 }
             }

@@ -122,7 +122,8 @@ pub fn aggregate(records: &[Value]) -> Aggregate {
     let mut pcts: Vec<f64> = all.iter().map(|(_, _, t)| pct(t)).collect();
     pnl.sort_by(f64::total_cmp);
     pcts.sort_by(f64::total_cmp);
-    let max_dd = per_token.iter().map(|p| p.max_drawdown_pct).fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x))));
+    let max_dd =
+        per_token.iter().map(|p| p.max_drawdown_pct).fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x))));
 
     let mut exit_reasons: BTreeMap<String, ReasonRow> = BTreeMap::new();
     let mut entry_regimes: BTreeMap<String, ReasonRow> = BTreeMap::new();
@@ -130,13 +131,21 @@ pub fn aggregate(records: &[Value]) -> Aggregate {
         let reason = text(t, "exit_reason").unwrap_or("?").to_string();
         let row = exit_reasons.entry(reason).or_insert(ReasonRow { worst: Some(0.0), ..Default::default() });
         row.n += 1;
-        if pct(t) > 0.0 { row.w += 1 } else { row.l += 1 }
+        if pct(t) > 0.0 {
+            row.w += 1
+        } else {
+            row.l += 1
+        }
         row.pnl += sol(t);
         row.worst = row.worst.map(|w| w.min(pct(t)));
         let regime = t.get("entry_params").and_then(|p| text(p, "regime")).unwrap_or("?").to_string();
         let row = entry_regimes.entry(regime).or_default();
         row.n += 1;
-        if pct(t) > 0.0 { row.w += 1 } else { row.l += 1 }
+        if pct(t) > 0.0 {
+            row.w += 1
+        } else {
+            row.l += 1
+        }
         row.pnl += sol(t);
     }
     let pick = |t: &Value, k: &str| t.get("entry_params").and_then(|p| p.get(k)).cloned().unwrap_or(Value::Null);
@@ -144,7 +153,10 @@ pub fn aggregate(records: &[Value]) -> Aggregate {
         total_trades: n,
         winning_trades: is_win.iter().filter(|w| **w).count(),
         losing_trades: is_loss.iter().filter(|w| **w).count(),
-        win_rate_pct: py_round(if n > 0 { is_win.iter().filter(|w| **w).count() as f64 / n as f64 * 100.0 } else { 0.0 }, 3),
+        win_rate_pct: py_round(
+            if n > 0 { is_win.iter().filter(|w| **w).count() as f64 / n as f64 * 100.0 } else { 0.0 },
+            3,
+        ),
         total_pnl_sol: py_round(total, 5),
         gross_win_sol: py_round(gross_win, 5),
         gross_loss_sol: py_round(gross_loss, 5),

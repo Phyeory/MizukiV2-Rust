@@ -35,7 +35,13 @@ pub struct TradeSettings {
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        TradeSettings { buy_size_sol: 0.1, slippage_bps: 1500, buy_slippage_bps: 3500, priority_fee: 100_000, skip_simulation: true }
+        TradeSettings {
+            buy_size_sol: 0.1,
+            slippage_bps: 1500,
+            buy_slippage_bps: 3500,
+            priority_fee: 100_000,
+            skip_simulation: true,
+        }
     }
 }
 
@@ -290,7 +296,15 @@ impl Trader {
     }
 
     /// `trade_update` frame to every subscriber.
-    pub(crate) fn status(&self, event: &str, detail: &str, reason: &str, tokens: f64, sol_received: f64, closed: Option<&crate::LiveTrade>) {
+    pub(crate) fn status(
+        &self,
+        event: &str,
+        detail: &str,
+        reason: &str,
+        tokens: f64,
+        sol_received: f64,
+        closed: Option<&crate::LiveTrade>,
+    ) {
         let (current, stats) = {
             let b = self.book();
             (b.current.clone(), b.stats.to_json())

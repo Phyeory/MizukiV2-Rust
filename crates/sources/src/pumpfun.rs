@@ -72,7 +72,12 @@ pub async fn historical_candles(mint: &str, timeframe: &str, limit: u32) -> Vec<
         "1h" => 60,
         _ => 1,
     };
-    let q = [("mint", mint.to_string()), ("offset", "0".into()), ("limit", limit.to_string()), ("timeframe", tf.to_string())];
+    let q = [
+        ("mint", mint.to_string()),
+        ("offset", "0".into()),
+        ("limit", limit.to_string()),
+        ("timeframe", tf.to_string()),
+    ];
     let Some(text) = get_text(&format!("{API_V3}/candlesticks"), &q).await else { return Vec::new() };
     let Ok(Value::Array(rows)) = serde_json::from_str::<Value>(&text) else { return Vec::new() };
     let mut out: Vec<Candle> = rows

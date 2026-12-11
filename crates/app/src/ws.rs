@@ -40,7 +40,12 @@ fn param<T: std::str::FromStr>(q: &HashMap<String, String>, k: &str) -> Option<T
     q.get(k).and_then(|v| v.trim().parse().ok())
 }
 
-pub async fn chart(ws: WebSocketUpgrade, Path(mint): Path<String>, Query(q): Params, State(app): State<Arc<AppState>>) -> Response {
+pub async fn chart(
+    ws: WebSocketUpgrade,
+    Path(mint): Path<String>,
+    Query(q): Params,
+    State(app): State<Arc<AppState>>,
+) -> Response {
     ws.on_upgrade(move |socket| async move {
         match mint.as_str() {
             "autofeed" => autofeed_socket(socket, app).await,
@@ -71,7 +76,10 @@ impl Paper {
         let step = self.ft.last_step.clone().unwrap_or_default();
         let mut f = live::book::frame(&step, &self.ft.engine.snapshot());
         if let Some(m) = f.as_object_mut() {
-            m.insert("trade_action".into(), json!(first.as_ref().map(|o| if o.action == Action::Buy { "buy" } else { "exit" })));
+            m.insert(
+                "trade_action".into(),
+                json!(first.as_ref().map(|o| if o.action == Action::Buy { "buy" } else { "exit" })),
+            );
             m.insert("trade_label".into(), json!(first.as_ref().map_or("", |o| o.label.as_str())));
             m.insert("balance".into(), json!(domain::numeric::py_round(self.ft.balance, 6)));
             m.insert("stats".into(), serde_json::to_value(&self.ft.stats).unwrap_or_default());
@@ -107,9 +115,10 @@ async fn paper_socket(mut ws: WebSocket, app: Arc<AppState>, input: String, q: H
         }
     }
     let mut agg = CandleAggregator::new(tf, 2000);
-    let hist = tokio::time::timeout(Duration::from_secs(15), sources::pumpfun::historical_candles(&mint, &tf_name, 500))
-        .await
-        .unwrap_or_default();
+    let hist =
+        tokio::time::timeout(Duration::from_secs(15), sources::pumpfun::historical_candles(&mint, &tf_name, 500))
+            .await
+            .unwrap_or_default();
     if let Some(last) = hist.last() {
         let strategy: Vec<Value> = hist.iter().map(|c| paper.candle(c)).collect();
         send(&mut ws, &json!({"type": "historical", "candles": hist, "strategy": strategy})).await;
@@ -159,7 +168,12 @@ async fn paper_socket(mut ws: WebSocket, app: Arc<AppState>, input: String, q: H
     let _ = ws.send(Message::Close(Some(CloseFrame { code: 1000, reason: "Session stopped".into() }))).await;
 }
 
-pub async fn live(ws: WebSocketUpgrade, Path(mint): Path<String>, Query(q): Params, State(app): State<Arc<AppState>>) -> Response {
+pub async fn live(
+    ws: WebSocketUpgrade,
+    Path(mint): Path<String>,
+    Query(q): Params,
+    State(app): State<Arc<AppState>>,
+) -> Response {
     ws.on_upgrade(move |socket| live_socket(socket, app, mint, q))
 }
 
@@ -183,8 +197,10 @@ async fn live_socket(mut ws: WebSocket, app: Arc<AppState>, input: String, q: Ha
     req.skip_sim = q.get("skip_sim").is_none_or(|v| !matches!(v.as_str(), "false" | "0"));
     req.params = q.get("params").and_then(|p| serde_json::from_str(p).ok()).unwrap_or_default();
     req.engine_version = param(&q, "engine_version").unwrap_or(2);
-    req.engine_versions =
-        q.get("engine_versions").map(|s| s.split(',').filter_map(|v| v.trim().parse().ok()).collect()).unwrap_or_default();
+    req.engine_versions = q
+        .get("engine_versions")
+        .map(|s| s.split(',').filter_map(|v| v.trim().parse().ok()).collect())
+        .unwrap_or_default();
     if let Some(s) = app.active_session(&input) {
         req.resolved = Some((s.token_info.clone(), s.source));
     }
@@ -192,13 +208,19 @@ async fn live_socket(mut ws: WebSocket, app: Arc<AppState>, input: String, q: Ha
         Outcome::Existing(s) => (s, false),
         Outcome::Created(s) => (s, true),
         Outcome::Refused(Refused::AtCapacity(cap)) => {
-            let why = format!("At capacity: {cap} live session(s) already running — raise 'Max Concurrent Feeds' to start more");
+            let why = format!(
+                "At capacity: {cap} live session(s) already running — raise 'Max Concurrent Feeds' to start more"
+            );
             return close(ws, 1013, &why).await;
         }
         Outcome::Refused(Refused::Failed(_)) => return close(ws, 1011, "Session creation failed").await,
         Outcome::Refused(_) => {
-            return close(ws, 4001, "Session requires a connected wallet key and a valid buy_size from the dashboard input field")
-                .await;
+            return close(
+                ws,
+                4001,
+                "Session requires a connected wallet key and a valid buy_size from the dashboard input field",
+            )
+            .await;
         }
     };
     let mut rx = session.subscribe();
@@ -236,7 +258,10 @@ async fn attach(
         let _ = tokio::time::timeout(Duration::from_secs(45), warmed.wait_for(|w| *w)).await;
         session.warmup()
     } else {
-        (app.recordings.candles(session.rec_id, false).unwrap_or_default(), session.last_strategy().into_iter().collect())
+        (
+            app.recordings.candles(session.rec_id, false).unwrap_or_default(),
+            session.last_strategy().into_iter().collect(),
+        )
     };
     if !candles.is_empty() {
         send(ws, &json!({"type": "historical", "candles": candles, "strategy": strategy})).await;
@@ -267,7 +292,8 @@ async fn command(app: &AppState, session: &Arc<crate::session::LiveSession>, tex
             if let Some(v) = msg["buy_size"].as_f64().filter(|v| *v > 0.0) {
                 patch.insert("buy_size".into(), v.into());
             }
-            let sell = if msg.get("sell_slippage_bps").is_some() { &msg["sell_slippage_bps"] } else { &msg["slippage_bps"] };
+            let sell =
+                if msg.get("sell_slippage_bps").is_some() { &msg["sell_slippage_bps"] } else { &msg["slippage_bps"] };
             if !sell.is_null() {
                 patch.insert("sell_slippage_bps".into(), sell.clone());
             }

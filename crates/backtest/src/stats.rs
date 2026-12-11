@@ -270,7 +270,8 @@ pub fn binom_two_sided_half(k: u64, n: u64) -> f64 {
         return 1.0;
     }
     let ln_half_n = n as f64 * std::f64::consts::LN_2;
-    let ln_c = |i: u64| libm::lgamma(n as f64 + 1.0) - libm::lgamma(i as f64 + 1.0) - libm::lgamma((n - i) as f64 + 1.0);
+    let ln_c =
+        |i: u64| libm::lgamma(n as f64 + 1.0) - libm::lgamma(i as f64 + 1.0) - libm::lgamma((n - i) as f64 + 1.0);
     let cdf: f64 = (0..=k).map(|i| (ln_c(i) - ln_half_n).exp()).sum();
     (2.0 * cdf).min(1.0)
 }
@@ -301,7 +302,8 @@ mod tests {
 
     #[test]
     fn wilcoxon_matches_scipy() {
-        let exact = [0.01, -0.02, 0.035, 0.05, -0.001, 0.07, 0.002, 0.011, -0.004, 0.09, 0.12, -0.031, 0.015, 0.016, 0.2];
+        let exact =
+            [0.01, -0.02, 0.035, 0.05, -0.001, 0.07, 0.002, 0.011, -0.004, 0.09, 0.12, -0.031, 0.015, 0.016, 0.2];
         assert_eq!(wilcoxon(&exact, Alternative::Greater), (99.0, 0.012786865234375));
         assert_eq!(wilcoxon(&exact, Alternative::TwoSided), (21.0, 0.02557373046875));
         let perm = [0.01, 0.01, 0.03, -0.03, 0.05, 0.07, 0.002, 0.011, -0.004];

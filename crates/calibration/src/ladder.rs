@@ -8,15 +8,20 @@ use serde_json::{Map, Value, json};
 use sha1::{Digest, Sha1};
 use store::{CalibrationCacheEntry, RecordingsDb};
 
-use crate::population::{Corpora, PopulationSource, calibrate_from_mint_history, calibrate_from_population};
 use crate::CalibrationError;
+use crate::population::{Corpora, PopulationSource, calibrate_from_mint_history, calibrate_from_population};
 
 /// Live-only chain fetch of a mint's pre-session trades into
 /// `mint_history_candles` (implemented by the `chain` crate).
 pub trait ChainHistory {
     /// Returns the number of candles inserted.
-    fn fetch_and_persist(&self, mint: &str, before_unix: f64, lookback_s: f64, db: &RecordingsDb)
-    -> Result<usize, String>;
+    fn fetch_and_persist(
+        &self,
+        mint: &str,
+        before_unix: f64,
+        lookback_s: f64,
+        db: &RecordingsDb,
+    ) -> Result<usize, String>;
 }
 
 pub struct Request<'a> {
@@ -69,9 +74,10 @@ pub fn strip_stale_sde_echo(params: &mut ParamMap) -> ParamMap {
     for (key, _, _) in CLIP {
         let (Some(v), Some(dv)) = (params.get(key).and_then(num), d.get_f64(key)) else { continue };
         if !is_close(v, dv)
-            && let Some(v) = params.remove(key) {
-                out.insert(key.to_string(), v);
-            }
+            && let Some(v) = params.remove(key)
+        {
+            out.insert(key.to_string(), v);
+        }
     }
     out
 }
@@ -79,7 +85,16 @@ pub fn strip_stale_sde_echo(params: &mut ParamMap) -> ParamMap {
 /// sha1 of the reference's pipe-joined key (byte-identical, so caches
 /// written by either implementation are shared).
 #[allow(clippy::too_many_arguments)]
-fn cache_key(mint: &str, cutoff: f64, lookback: f64, tau_vr: bool, tau_scale: f64, source: &str, mint_on: bool, min_mint: i64) -> String {
+fn cache_key(
+    mint: &str,
+    cutoff: f64,
+    lookback: f64,
+    tau_vr: bool,
+    tau_scale: f64,
+    source: &str,
+    mint_on: bool,
+    min_mint: i64,
+) -> String {
     let raw = [
         mint.to_string(),
         format!("{cutoff:.0}"),
@@ -148,12 +163,13 @@ pub fn initialize(req: &Request) -> Result<(ParamMap, Value), CalibrationError> 
     let mut base = ParamMap::new();
     let mut source_used = "defaults".to_string();
     if !req.persist
-        && let Some(hit) = req.db.load_calibration_cache(&key) {
-            base = hit.overrides.as_object().cloned().unwrap_or_default();
-            source_used = if hit.source.is_empty() { "defaults".into() } else { hit.source.clone() };
-            audit.insert("cache_hit".into(), json!(1));
-            audit.insert("cache_created_at".into(), json!(hit.created_at));
-        }
+        && let Some(hit) = req.db.load_calibration_cache(&key)
+    {
+        base = hit.overrides.as_object().cloned().unwrap_or_default();
+        source_used = if hit.source.is_empty() { "defaults".into() } else { hit.source.clone() };
+        audit.insert("cache_hit".into(), json!(1));
+        audit.insert("cache_created_at".into(), json!(hit.created_at));
+    }
     if base.is_empty() {
         let mint_layer = || {
             calibrate_from_mint_history(req.db.path(), req.mint, cutoff, lookback, tau_vr, tau_scale, mint_min as usize)
@@ -164,19 +180,21 @@ pub fn initialize(req: &Request) -> Result<(ParamMap, Value), CalibrationError> 
                 Some(v) => truthy(v),
                 None => req.persist && defaults.v2_chain_fetch_enable != 0.0,
             };
-            if fit.is_empty() && chain_on
-                && let Some(chain) = req.chain {
-                    audit.insert("chain_attempted".into(), json!(true));
-                    match chain.fetch_and_persist(req.mint, cutoff, lookback, req.db) {
-                        Ok(n) => {
-                            audit.insert("chain_inserted".into(), json!(n));
-                            fit = mint_layer();
-                        }
-                        Err(e) => {
-                            audit.insert("chain_error".into(), json!(e));
-                        }
+            if fit.is_empty()
+                && chain_on
+                && let Some(chain) = req.chain
+            {
+                audit.insert("chain_attempted".into(), json!(true));
+                match chain.fetch_and_persist(req.mint, cutoff, lookback, req.db) {
+                    Ok(n) => {
+                        audit.insert("chain_inserted".into(), json!(n));
+                        fit = mint_layer();
+                    }
+                    Err(e) => {
+                        audit.insert("chain_error".into(), json!(e));
                     }
                 }
+            }
             if !fit.is_empty() {
                 source_used = "mint_history".into();
                 base = overrides_json(&fit);
@@ -205,8 +223,11 @@ pub fn initialize(req: &Request) -> Result<(ParamMap, Value), CalibrationError> 
     audit.insert("source".into(), json!(source_used));
 
     if req.persist && !audit.contains_key("cache_hit") {
-        let snapshot: ParamMap =
-            base.iter().filter(|(k, _)| !k.starts_with("_calibration_sourced")).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let snapshot: ParamMap = base
+            .iter()
+            .filter(|(k, _)| !k.starts_with("_calibration_sourced"))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
         let mut snap_audit = audit.clone();
         snap_audit.remove("cache_key");
         let entry = CalibrationCacheEntry {

@@ -82,7 +82,12 @@ impl AutoFeed {
         for (k, v) in &reasons {
             *st.stats.reject_tally_total.entry(k.clone()).or_default() += v;
         }
-        tracing::info!("[AutoFeed] Tick: raw={} parsed={parsed} new={} rejected={}", rows.len(), fresh.len(), rows.len() - parsed);
+        tracing::info!(
+            "[AutoFeed] Tick: raw={} parsed={parsed} new={} rejected={}",
+            rows.len(),
+            fresh.len(),
+            rows.len() - parsed
+        );
         if !rows.is_empty() && parsed == 0 {
             tracing::warn!("[AutoFeed] GATE STARVATION: 0/{} rows passed the gates — {reasons:?}", rows.len());
         }
@@ -158,7 +163,8 @@ impl AutoFeed {
             let st = &mut *st;
             let ttl = cfg.feed_candidate_ttl_seconds;
             if ttl > 0.0 {
-                let stale: Vec<String> = st.pending.ordered().into_iter().filter(|c| t - c.first_discovered > ttl).map(|c| c.mint).collect();
+                let stale: Vec<String> =
+                    st.pending.ordered().into_iter().filter(|c| t - c.first_discovered > ttl).map(|c| c.mint).collect();
                 for m in stale {
                     st.pending.remove(&m);
                     st.seen.remove(&m);
@@ -186,7 +192,11 @@ impl AutoFeed {
         let probes = if cfg.tape_quality_enabled { self.probe_batch(&ordered, &cfg).await } else { HashMap::new() };
         let (screened, rejected) = self.screen_queue(ordered, &probes, &cfg).await;
         let mut screened = screened;
-        screened.sort_by(|a, b| a.1.total_cmp(&b.1).then(b.0.open_timestamp.total_cmp(&a.0.open_timestamp)).then(b.0.volume.total_cmp(&a.0.volume)));
+        screened.sort_by(|a, b| {
+            a.1.total_cmp(&b.1)
+                .then(b.0.open_timestamp.total_cmp(&a.0.open_timestamp))
+                .then(b.0.volume.total_cmp(&a.0.volume))
+        });
 
         // forward within the budget
         let cooldown_ok = {
@@ -211,7 +221,14 @@ impl AutoFeed {
                     st.stats.total_dropped_stale += 1;
                     st.seen.remove(&c.mint);
                 }
-                self.event(&c.mint, "dropped_stale", &format!("waited_{waited:.0}s"), Some(&c), *score, json!({"candidate": c}));
+                self.event(
+                    &c.mint,
+                    "dropped_stale",
+                    &format!("waited_{waited:.0}s"),
+                    Some(&c),
+                    *score,
+                    json!({"candidate": c}),
+                );
                 continue;
             }
             let mut c = cand.clone();
@@ -270,14 +287,21 @@ impl AutoFeed {
     }
 
     /// Probe the trade flow of the next unverified, non-deferred candidates.
-    async fn probe_batch(&self, ordered: &[Candidate], cfg: &crate::config::AutofeedConfig) -> HashMap<String, Option<QualityVerdict>> {
+    async fn probe_batch(
+        &self,
+        ordered: &[Candidate],
+        cfg: &crate::config::AutofeedConfig,
+    ) -> HashMap<String, Option<QualityVerdict>> {
         let limit = cfg.tape_quality_max_probes_per_tick.max(1) as usize;
         let batch: Vec<String> = {
             let t = now();
             let st = self.st();
             ordered
                 .iter()
-                .filter(|c| st.tape_retry_after.get(&c.mint).is_none_or(|u| *u <= t) && st.tape_ok_until.get(&c.mint).is_none_or(|u| *u <= t))
+                .filter(|c| {
+                    st.tape_retry_after.get(&c.mint).is_none_or(|u| *u <= t)
+                        && st.tape_ok_until.get(&c.mint).is_none_or(|u| *u <= t)
+                })
                 .take(limit)
                 .map(|c| c.mint.clone())
                 .collect()
@@ -306,7 +330,10 @@ impl AutoFeed {
             if cfg.tape_quality_enabled {
                 let (retry, ok_until) = {
                     let st = self.st();
-                    (st.tape_retry_after.get(&cand.mint).copied().unwrap_or(0.0), st.tape_ok_until.get(&cand.mint).copied().unwrap_or(0.0))
+                    (
+                        st.tape_retry_after.get(&cand.mint).copied().unwrap_or(0.0),
+                        st.tape_ok_until.get(&cand.mint).copied().unwrap_or(0.0),
+                    )
                 };
                 if retry > now() {
                     continue;
@@ -320,12 +347,17 @@ impl AutoFeed {
                             continue;
                         }
                         Some(q) if q.verdict == "unavailable" => {
-                            let key = if q.reasons.is_empty() { "unavailable".to_string() } else { q.reasons.join(",") };
+                            let key =
+                                if q.reasons.is_empty() { "unavailable".to_string() } else { q.reasons.join(",") };
                             self.tape_unavailable(&cand, &key, cfg);
                             continue;
                         }
                         Some(q) if q.verdict == "reject" => {
-                            let sample_only = q.reasons.iter().all(|r| r.starts_with("thin_tape") || r.starts_with("single_actor_tape")) && !q.reasons.is_empty();
+                            let sample_only = q
+                                .reasons
+                                .iter()
+                                .all(|r| r.starts_with("thin_tape") || r.starts_with("single_actor_tape"))
+                                && !q.reasons.is_empty();
                             if sample_only && cand.swaps >= SAMPLE_OVERRIDE_MIN_SWAPS {
                                 tracing::info!(
                                     "[AutoFeed] TAPE SAMPLE OVERRIDE ${} mint={}… reasons={:?} (1h swaps={} vol=${:.0})",
@@ -341,16 +373,32 @@ impl AutoFeed {
                                 {
                                     let mut st = self.st();
                                     st.stats.total_rejected_tape += 1;
-                                    for r in if q.reasons.is_empty() { vec!["unknown".to_string()] } else { q.reasons.clone() } {
+                                    for r in if q.reasons.is_empty() {
+                                        vec!["unknown".to_string()]
+                                    } else {
+                                        q.reasons.clone()
+                                    } {
                                         bump(&mut st.stats.tape_reject_tally, &r);
                                     }
                                     st.pending.remove(&cand.mint);
                                     st.tape_ok_until.remove(&cand.mint);
                                     st.tape_retry_after.remove(&cand.mint);
                                 }
-                                tracing::info!("[AutoFeed] TAPE REJECT ${} mint={}… reasons={:?}", cand.symbol, short(&cand.mint), q.reasons);
+                                tracing::info!(
+                                    "[AutoFeed] TAPE REJECT ${} mint={}… reasons={:?}",
+                                    cand.symbol,
+                                    short(&cand.mint),
+                                    q.reasons
+                                );
                                 let reason = format!("tape:{}", q.reasons.join(","));
-                                self.event(&cand.mint, "rejected", &reason, Some(&cand), 0.0, json!({"candidate": cand, "tape_quality": q.metrics}));
+                                self.event(
+                                    &cand.mint,
+                                    "rejected",
+                                    &reason,
+                                    Some(&cand),
+                                    0.0,
+                                    json!({"candidate": cand, "tape_quality": q.metrics}),
+                                );
                                 continue;
                             }
                         }
@@ -371,7 +419,10 @@ impl AutoFeed {
             let age_min = (cand.open_timestamp > 0.0).then(|| ((now() - cand.open_timestamp) / 60.0).max(0.0));
             let owners: HashSet<String> = cand.pool_owners.iter().cloned().collect();
             let timeout = Duration::from_secs_f64((cfg.organic_screen_max_fetches_per_tick as f64 * 40.0).max(90.0));
-            let v = tokio::time::timeout(timeout, self.screen.screen(&cand.mint, &cand.creator, false, age_min, &owners)).await.ok();
+            let v =
+                tokio::time::timeout(timeout, self.screen.screen(&cand.mint, &cand.creator, false, age_min, &owners))
+                    .await
+                    .ok();
             match v {
                 Some(v) if v.verdict == "reject" => {
                     cand.verdict = "rejected:screen".into();
@@ -384,8 +435,15 @@ impl AutoFeed {
                         }
                         st.pending.remove(&cand.mint);
                     }
-                    tracing::info!("[AutoFeed] SCREEN REJECT ${} mint={}… score={:.0} reasons={:?}", cand.symbol, short(&cand.mint), v.risk_score, v.reasons);
-                    let vector = json!({"candidate": cand, "screen": v.metrics, "source": v.source, "screen_params": v.params});
+                    tracing::info!(
+                        "[AutoFeed] SCREEN REJECT ${} mint={}… score={:.0} reasons={:?}",
+                        cand.symbol,
+                        short(&cand.mint),
+                        v.risk_score,
+                        v.reasons
+                    );
+                    let vector =
+                        json!({"candidate": cand, "screen": v.metrics, "source": v.source, "screen_params": v.params});
                     self.event(&cand.mint, "rejected", &v.reasons.join(","), Some(&cand), v.risk_score, vector);
                 }
                 Some(v) if v.verdict != "unavailable" => {
@@ -397,7 +455,11 @@ impl AutoFeed {
                     let mut st = self.st();
                     st.stats.total_screen_unavailable += 1;
                     bump(&mut st.stats.screen_unavailable_tally, &cand.mint);
-                    tracing::debug!("[AutoFeed] SCREEN UNAVAILABLE ${} mint={}… — kept queued", cand.symbol, short(&cand.mint));
+                    tracing::debug!(
+                        "[AutoFeed] SCREEN UNAVAILABLE ${} mint={}… — kept queued",
+                        cand.symbol,
+                        short(&cand.mint)
+                    );
                 }
             }
         }
@@ -449,14 +511,25 @@ mod tests {
             "marketCap": 50_000.0, "liquidity": {"usd": 20_000.0}, "volume": {"h1": vol, "m5": 5_000.0},
             "txns": {"h1": {"buys": 400, "sells": 300}, "m5": {"buys": 50, "sells": 40}},
             "priceChange": {"h1": 10.0, "m5": 1.0}, "pairCreatedAt": (t - 7200.0) * 1000.0});
-        let rug = RugFacts { total_holders: 800, creator: format!("dev{i}"), mint_authority: Value::Null, freeze_authority: Value::Null };
+        let rug = RugFacts {
+            total_holders: 800,
+            creator: format!("dev{i}"),
+            mint_authority: Value::Null,
+            freeze_authority: Value::Null,
+        };
         Ready { mint, pair, rug, gecko: json!({}), pool_owners: vec![], pumpfun_origin: Some(true) }
     }
 
     fn feed(dir: &tempfile::TempDir) -> std::sync::Arc<AutoFeed> {
         let db = FeedDb::new(dir.path().join("feed.db"));
         db.init().unwrap();
-        let cfg = AutofeedConfig { tape_quality_enabled: false, organic_screen_enabled: false, auto_tune_enabled: false, max_feeds_per_tick: 2, ..Default::default() };
+        let cfg = AutofeedConfig {
+            tape_quality_enabled: false,
+            organic_screen_enabled: false,
+            auto_tune_enabled: false,
+            max_feeds_per_tick: 2,
+            ..Default::default()
+        };
         AutoFeed::new(cfg, db, None)
     }
 

@@ -168,7 +168,14 @@ pub struct AutoFeed {
 impl AutoFeed {
     pub fn new(cfg: AutofeedConfig, feed: FeedDb, recordings: Option<RecordingsDb>) -> Arc<AutoFeed> {
         let screen = OrganicScreen::new(cfg.screen(), feed.clone());
-        Arc::new(AutoFeed { cfg: Mutex::new(cfg), screen, feed, recordings, state: Mutex::default(), run: Mutex::default() })
+        Arc::new(AutoFeed {
+            cfg: Mutex::new(cfg),
+            screen,
+            feed,
+            recordings,
+            state: Mutex::default(),
+            run: Mutex::default(),
+        })
     }
 
     pub fn config(&self) -> AutofeedConfig {
@@ -196,7 +203,15 @@ impl AutoFeed {
         Ok(changed)
     }
 
-    pub(crate) fn event(&self, mint: &str, decision: &str, reason: &str, cand: Option<&Candidate>, risk_score: f64, vector: Value) {
+    pub(crate) fn event(
+        &self,
+        mint: &str,
+        decision: &str,
+        reason: &str,
+        cand: Option<&Candidate>,
+        risk_score: f64,
+        vector: Value,
+    ) {
         let e = FeedEvent {
             mint: mint.into(),
             source: "autofeed".into(),
@@ -285,9 +300,10 @@ impl AutoFeed {
             let _ = s.send(true);
         }
         if let Some(mut h) = main
-            && tokio::time::timeout(Duration::from_secs(10), &mut h).await.is_err() {
-                h.abort();
-            }
+            && tokio::time::timeout(Duration::from_secs(10), &mut h).await.is_err()
+        {
+            h.abort();
+        }
         for h in side {
             h.abort();
         }

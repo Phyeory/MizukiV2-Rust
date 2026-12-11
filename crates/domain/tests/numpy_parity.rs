@@ -10,12 +10,7 @@ fn reductions_match_numpy_bit_for_bit() {
     let raw = include_str!("fixtures/numpy_reductions.json");
     let cases: Vec<Value> = serde_json::from_str(raw).expect("fixture parses");
     for case in cases {
-        let a: Vec<f64> = case["a"]
-            .as_array()
-            .expect("array")
-            .iter()
-            .map(|v| v.as_f64().expect("number"))
-            .collect();
+        let a: Vec<f64> = case["a"].as_array().expect("array").iter().map(|v| v.as_f64().expect("number")).collect();
         let want = |k: &str| case[k].as_f64().expect("number");
         let n = a.len();
         assert_eq!(numeric::sum(&a), want("sum"), "sum n={n}");

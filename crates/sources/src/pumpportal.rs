@@ -37,10 +37,11 @@ pub fn normalise(msg: &Value, vq: Option<&PoolResolution>) -> Option<Trade> {
     let price = if v_sol > 0.0 && v_tok > 0.0 {
         let mut sol_term = v_sol / 1e9;
         if let Some(r) = vq.filter(|r| r.v_sol != 0.0)
-            && r.pair_created_at.is_none_or(|c| ts >= c - 1.0) {
-                sol_term += r.v_sol;
-                wedge = sol_term / (v_sol / 1e9);
-            }
+            && r.pair_created_at.is_none_or(|c| ts >= c - 1.0)
+        {
+            sol_term += r.v_sol;
+            wedge = sol_term / (v_sol / 1e9);
+        }
         sol_term / (v_tok / 1e6)
     } else {
         let (sol, tok) = (sol_raw / 1e9, tok_raw / 1e6);
@@ -233,7 +234,11 @@ fn apply(st: &mut HubState, cmd: Cmd, me: &mpsc::UnboundedSender<Cmd>) -> Option
         }
         Cmd::Basis { mint, res } => {
             if let Some(r) = res.as_ref().filter(|r| r.v_sol != 0.0) {
-                tracing::info!("[PumpHub] {}… pumpswap V={:.4} SOL — effective basis", &mint[..mint.len().min(8)], r.v_sol);
+                tracing::info!(
+                    "[PumpHub] {}… pumpswap V={:.4} SOL — effective basis",
+                    &mint[..mint.len().min(8)],
+                    r.v_sol
+                );
             }
             st.basis.insert(mint, res);
             None

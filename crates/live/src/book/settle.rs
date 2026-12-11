@@ -96,8 +96,11 @@ impl Book {
             t.modeled_pnl_pct = t.modeled_pnl_sol / basis * 100.0;
         } else {
             t.modeled_pnl_sol = t.cash_pnl_sol;
-            t.modeled_pnl_pct =
-                if t.entry_price > 0.0 && anchor > 0.0 { (anchor - t.entry_price) / t.entry_price * 100.0 } else { 0.0 };
+            t.modeled_pnl_pct = if t.entry_price > 0.0 && anchor > 0.0 {
+                (anchor - t.entry_price) / t.entry_price * 100.0
+            } else {
+                0.0
+            };
         }
         t.pnl_sol = t.cash_pnl_sol;
         t.pnl_pct = if basis > 0.0 { t.pnl_sol / basis * 100.0 } else { t.modeled_pnl_pct };
@@ -171,8 +174,14 @@ impl Book {
             return false;
         }
         let price = if self.last_price != 0.0 { self.last_price } else { 1.0 };
-        self.current =
-            Some(LiveTrade::new(&self.cfg.mint, now.floor(), price, self.cfg.buy_size_sol, "manual_test_buy", Status::Pending));
+        self.current = Some(LiveTrade::new(
+            &self.cfg.mint,
+            now.floor(),
+            price,
+            self.cfg.buy_size_sol,
+            "manual_test_buy",
+            Status::Pending,
+        ));
         self.last_motion_ts = now;
         self.journal("manual_buy_triggered", json!({}));
         true
@@ -319,12 +328,18 @@ impl Book {
             let anchor = if entry > 0.0 { entry } else { self.last_price };
             self.engine.notify_opened(anchor);
             self.buy_open_boundary = None;
-            self.log(tracing::Level::WARN, format!("[ENGINE RESYNC] trader OPEN but engine flat — re-notified open (entry={anchor:.4e})"));
+            self.log(
+                tracing::Level::WARN,
+                format!("[ENGINE RESYNC] trader OPEN but engine flat — re-notified open (entry={anchor:.4e})"),
+            );
             self.journal("engine_resync", json!({"kind": "open", "anchor": anchor}));
         } else {
             self.engine.notify_closed();
             self.exit_close_boundary = None;
-            self.log(tracing::Level::WARN, "[ENGINE RESYNC] engine in position but trader flat — notified closed".into());
+            self.log(
+                tracing::Level::WARN,
+                "[ENGINE RESYNC] engine in position but trader flat — notified closed".into(),
+            );
             self.journal("engine_resync", json!({"kind": "close"}));
         }
     }

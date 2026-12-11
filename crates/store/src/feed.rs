@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 
-use crate::conn::{now, ro, rw};
 use crate::Result;
+use crate::conn::{now, ro, rw};
 
 /// Outcome window after a fed event.
 pub const OUTCOME_WINDOW_S: f64 = 1800.0;
@@ -249,9 +249,11 @@ impl FeedDb {
             let Some(obj) = vector.as_object().filter(|o| o.contains_key("screen")) else { continue };
             let stored = obj.get("screen_params").filter(|v| v.is_object()).cloned();
             if let (Some(want), Some(s)) = (params, stored.as_ref())
-                && s.as_object().is_some_and(|o| !o.is_empty()) && s != want {
-                    continue;
-                }
+                && s.as_object().is_some_and(|o| !o.is_empty())
+                && s != want
+            {
+                continue;
+            }
             return Some(ScreenReject {
                 mint: mint.to_string(),
                 ts,

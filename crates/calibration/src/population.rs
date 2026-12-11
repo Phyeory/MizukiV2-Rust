@@ -121,9 +121,7 @@ pub fn calibrate_from_population(
             Err(_) => return fallback,
         }
     }
-    cands.sort_by(|a, b| {
-        b.started_at.total_cmp(&a.started_at).then(a.corpus.cmp(b.corpus)).then(a.id.cmp(&b.id))
-    });
+    cands.sort_by(|a, b| b.started_at.total_cmp(&a.started_at).then(a.corpus.cmp(b.corpus)).then(a.id.cmp(&b.id)));
     cands.truncate(N_POPULATION_RECS);
     if cands.len() < MIN_RECS_REQUIRED {
         return fallback;

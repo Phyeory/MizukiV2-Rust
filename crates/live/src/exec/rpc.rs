@@ -76,7 +76,9 @@ impl Rpcs {
                     let r = self.http.post(u).json(payload).timeout(Duration::from_secs(2)).send().await;
                     match r {
                         Ok(r) => match r.json::<Value>().await {
-                            Ok(v) if v.get("error").is_some() => Err(v["error"].to_string().chars().take(200).collect()),
+                            Ok(v) if v.get("error").is_some() => {
+                                Err(v["error"].to_string().chars().take(200).collect())
+                            }
                             Ok(v) => v["result"].as_str().map(String::from).ok_or_else(|| "no result".to_string()),
                             Err(e) => Err(format!("{u}: {e}")),
                         },
@@ -160,10 +162,13 @@ impl Rpcs {
         let reads = join_all(self.urls.iter().map(|u| {
             let payload = &payload;
             async move {
-                let v = tokio::time::timeout(Duration::from_millis(2300), self.post(u, payload, Duration::from_millis(1500)))
-                    .await
-                    .ok()
-                    .flatten()?;
+                let v = tokio::time::timeout(
+                    Duration::from_millis(2300),
+                    self.post(u, payload, Duration::from_millis(1500)),
+                )
+                .await
+                .ok()
+                .flatten()?;
                 let accounts = v["result"]["value"].as_array()?;
                 let Some(first) = accounts.first() else { return Some((0u64, None)) };
                 let amt = &first["account"]["data"]["parsed"]["info"]["tokenAmount"];

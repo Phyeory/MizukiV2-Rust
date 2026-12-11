@@ -27,7 +27,5 @@ pub(crate) fn ro(path: &Path) -> Result<Connection> {
 
 /// Seconds since the Unix epoch as `f64` (the original `time.time()`).
 pub(crate) fn now() -> f64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_secs_f64())
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
 }

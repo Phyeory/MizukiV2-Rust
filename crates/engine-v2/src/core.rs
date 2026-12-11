@@ -138,13 +138,7 @@ impl Core {
         let state = self.filter.step(
             &self.coeffs,
             self.tau_max,
-            &FilterObs {
-                dt,
-                log_return: o.log_return,
-                delta_ratio: self.coeffs.beta * delta_ratio,
-                jump,
-                r_meas,
-            },
+            &FilterObs { dt, log_return: o.log_return, delta_ratio: self.coeffs.beta * delta_ratio, jump, r_meas },
         );
         self.mu_dot = (state.mu - self.mu_prev) / 1.0_f64.max(1e-6);
         self.mu_prev = state.mu;
@@ -166,15 +160,8 @@ impl Core {
         if o.volume > 0.0 {
             self.potential.add(state.x, o.volume, self.bar_count as f64);
         }
-        let regime = derive_regime(
-            state.mu,
-            self.mu_dot,
-            state.phi,
-            self.sigma_t,
-            sigma_phi,
-            self.coeffs.alpha,
-            self.tau_max,
-        );
+        let regime =
+            derive_regime(state.mu, self.mu_dot, state.phi, self.sigma_t, sigma_phi, self.coeffs.alpha, self.tau_max);
         self.state = Posterior { regime, ..state };
     }
 

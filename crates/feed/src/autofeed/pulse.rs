@@ -100,12 +100,19 @@ impl AutoFeed {
         };
         if let Some((kind, arg, page)) = due {
             let max_age = cfg.pulse_backfill_max_age_hours * 3600.0;
-            let hot = if kind == "trending" { pulse::trending_pools(arg, max_age, page).await } else { pulse::top_pools(arg, max_age, page).await };
+            let hot = if kind == "trending" {
+                pulse::trending_pools(arg, max_age, page).await
+            } else {
+                pulse::top_pools(arg, max_age, page).await
+            };
             let added = self.add_pools(&hot);
             let mut st = self.st();
             st.pulse.total_backfill += added as u64;
             if added > 0 {
-                tracing::info!("[AutoFeed] PULSE backfill {kind}:{arg} p{page} +{added} pumpswap watch={}", st.watch.len());
+                tracing::info!(
+                    "[AutoFeed] PULSE backfill {kind}:{arg} p{page} +{added} pumpswap watch={}",
+                    st.watch.len()
+                );
             }
         }
         self.prune_watch(t);
@@ -156,7 +163,11 @@ impl AutoFeed {
             let mut due: Vec<(f64, f64, String)> = st
                 .watch
                 .iter()
-                .filter(|e| e.next_refresh <= t && !st.fed_mints.contains_key(&e.mint) && st.feed_retry_after.get(&e.mint).copied().unwrap_or(0.0) <= t)
+                .filter(|e| {
+                    e.next_refresh <= t
+                        && !st.fed_mints.contains_key(&e.mint)
+                        && st.feed_retry_after.get(&e.mint).copied().unwrap_or(0.0) <= t
+                })
                 .map(|e| (e.gecko.volume_1h, e.created_at, e.mint.clone()))
                 .collect();
             due.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.total_cmp(&a.1)));
@@ -214,7 +225,10 @@ impl AutoFeed {
             if !need_rug {
                 continue;
             }
-            let rug = tokio::time::timeout(Duration::from_secs(20), sources::rugcheck::report(mint, false)).await.ok().flatten();
+            let rug = tokio::time::timeout(Duration::from_secs(20), sources::rugcheck::report(mint, false))
+                .await
+                .ok()
+                .flatten();
             let mut st = self.st();
             let Some(entry) = st.watch.get_mut(mint) else { continue };
             match rug {
@@ -242,7 +256,9 @@ impl AutoFeed {
         let rows: Vec<Ready> = st
             .watch
             .iter()
-            .filter(|e| !st.fed_mints.contains_key(&e.mint) && st.feed_retry_after.get(&e.mint).copied().unwrap_or(0.0) <= t)
+            .filter(|e| {
+                !st.fed_mints.contains_key(&e.mint) && st.feed_retry_after.get(&e.mint).copied().unwrap_or(0.0) <= t
+            })
             .filter_map(|e| e.ready().filter(|r| gate_reasons(&r.pair, &e.facts(), &cfg, &eff, t).is_empty()))
             .collect();
         st.pulse.total_emitted += rows.len() as u64;

@@ -51,17 +51,13 @@ pub fn enabled() -> bool {
 /// Cached resolution from the sidecar, if any.
 pub fn load_resolution(sidecar: &Path, mint: &str) -> Option<PoolResolution> {
     let c = ro(sidecar).ok()?;
-    c.query_row(
-        "SELECT v_sol, pool_address, pair_created_at FROM pool_virtual_resolves WHERE mint = ?",
-        [mint],
-        |r| {
-            Ok(PoolResolution {
-                v_sol: r.get::<_, Option<f64>>(0)?.unwrap_or(0.0),
-                pool_address: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
-                pair_created_at: r.get::<_, Option<f64>>(2)?.filter(|t| *t != 0.0),
-            })
-        },
-    )
+    c.query_row("SELECT v_sol, pool_address, pair_created_at FROM pool_virtual_resolves WHERE mint = ?", [mint], |r| {
+        Ok(PoolResolution {
+            v_sol: r.get::<_, Option<f64>>(0)?.unwrap_or(0.0),
+            pool_address: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
+            pair_created_at: r.get::<_, Option<f64>>(2)?.filter(|t| *t != 0.0),
+        })
+    })
     .optional()
     .ok()
     .flatten()
@@ -137,7 +133,16 @@ mod tests {
     use super::*;
 
     fn candle(time: i64, price: f64, pool: f64) -> Candle {
-        Candle { time, open: price, high: price, low: price, close: price, pool_sol: pool, market_cap_usd: 1000.0, ..Candle::default() }
+        Candle {
+            time,
+            open: price,
+            high: price,
+            low: price,
+            close: price,
+            pool_sol: pool,
+            market_cap_usd: 1000.0,
+            ..Candle::default()
+        }
     }
 
     #[test]
