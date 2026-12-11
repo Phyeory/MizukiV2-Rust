@@ -1,5 +1,5 @@
 //! Autofeed settings (hot-swappable through the API).  Frozen policy values
-//! are the defaults.  Settings of the retired GMGN discovery path are gone;
+//! are the defaults.  Settings of the retired third-party trending discovery are gone;
 //! an old settings payload carrying them still loads (unknown keys are
 //! ignored).
 

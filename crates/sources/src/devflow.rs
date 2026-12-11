@@ -3,7 +3,7 @@
 //! The dev wallet is the PumpSwap pool's `coin_creator`; its token account
 //! is watched over the shared account-subscription websocket and balance
 //! changes become events.  Dev trades seen on the session's own trade feed
-//! (PumpPortal carries the signer) are classified too.  The old GMGN wallet
+//! (PumpPortal carries the signer) are classified too.  The old third-party wallet
 //! registry/poller is retired; only the `dev` tag remains.
 
 use std::collections::VecDeque;
