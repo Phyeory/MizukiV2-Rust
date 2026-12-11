@@ -93,6 +93,7 @@ macro_rules! knobs {
             }
         }
 
+        #[allow(dead_code)]
         impl $name {
             pub const KEYS: &'static [&'static str] = &[ $( stringify!($field) ),* ];
 
@@ -166,7 +167,7 @@ mod tests {
     fn merge_is_lenient_and_reports_keys() {
         let mut d = Demo::default();
         let m = json!({"a": "2", "on": 0, "other": 3, "src": null});
-        let applied = d.merge(m.as_object().expect("object"));
+        let applied = d.merge(m.as_object().unwrap_or(&super::ParamMap::new()));
         assert_eq!(d.a, 2.0);
         assert!(!d.on);
         assert_eq!(d.src, "pool_all");

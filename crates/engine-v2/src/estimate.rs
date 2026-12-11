@@ -254,7 +254,7 @@ pub fn to_overrides(stats: &Stats, use_tau_vr: bool, tau_scale: f64) -> Override
         let raw = clip(tau_scale * h, 10.0, 60.0);
         out.insert("tau_max", round_to_5(raw).clamp(10, 60) as f64);
     } else if let Some(&lm) = out.get("lambda_mu").filter(|v| **v > 0.0) {
-        let tau_hi = duration.map_or(60.0, |d| (d / 8.0).max(10.0).min(60.0));
+        let tau_hi = duration.map_or(60.0, |d| (d / 8.0).clamp(10.0, 60.0));
         let raw = clip(1.0 / lm, 10.0, tau_hi);
         out.insert("tau_max", round_to_5(raw).min(tau_hi as i64).max(10) as f64);
     }

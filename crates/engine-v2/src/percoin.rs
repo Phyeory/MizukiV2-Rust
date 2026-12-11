@@ -79,15 +79,13 @@ impl PerCoin {
                 self.tape.pop_front();
             }
             self.last_t = t.time;
-        } else if t.time == self.last_t {
-            if let Some(row) = self.tape.back_mut() {
-                row.close = t.close;
-                row.volume = t.volume;
-                row.buy = t.buy_volume;
-                row.sell = t.sell_volume;
-                if t.pool_sol > 0.0 {
-                    row.pool = t.pool_sol;
-                }
+        } else if let Some(row) = self.tape.back_mut().filter(|_| t.time == self.last_t) {
+            row.close = t.close;
+            row.volume = t.volume;
+            row.buy = t.buy_volume;
+            row.sell = t.sell_volume;
+            if t.pool_sol > 0.0 {
+                row.pool = t.pool_sol;
             }
         }
         if forward && self.completed >= self.min_candles && t.time as f64 >= self.next_t {

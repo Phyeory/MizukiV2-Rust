@@ -2,7 +2,9 @@
 resolver = "3"
 members = [
     "crates/domain",
+    "crates/engine-v1",
     "crates/engine-v2",
+    "crates/engines",
     "crates/simulate",
 ]
 

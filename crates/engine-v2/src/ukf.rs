@@ -5,6 +5,12 @@
 //! Evaluation order follows the original numba kernels exactly; the port is
 //! bit-exact against them (see `tests/golden_v2.rs`).
 
+// Index loops mirror the reference linear algebra term by term; the
+// covariance guards are explicit comparisons so NaN passes through exactly
+// as in the reference (`clamp` would not).
+#![allow(clippy::needless_range_loop, clippy::manual_clamp)]
+
+
 pub const L: usize = 5;
 const NSIG: usize = 2 * L + 1;
 

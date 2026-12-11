@@ -3,6 +3,10 @@
 //! φ̄ = EWMA δ-ratio), Mehra adaptive R, systematic resampling on a seeded
 //! NumPy-compatible PCG64 stream.
 
+// Index loops mirror the reference linear algebra term by term.
+#![allow(clippy::needless_range_loop)]
+
+
 use domain::numeric;
 use domain::pcg64::Pcg64;
 

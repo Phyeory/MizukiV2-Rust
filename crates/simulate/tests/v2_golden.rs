@@ -6,59 +6,13 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::path::PathBuf;
+mod common;
 
-use domain::{Candle, ParamMap};
+use common::{candles, fixtures, rel};
+use domain::ParamMap;
 use engine_v2::{ResolvedV2, V2Engine};
 use serde_json::Value;
 use simulate::{Costs, ForwardTester, RECORDING_ENDED};
-
-fn fixtures(suffix: &str) -> Vec<(String, Value)> {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/golden");
-    let mut out: Vec<(String, Value)> = std::fs::read_dir(&dir)
-        .map(|rd| rd.filter_map(Result::ok).map(|e| e.path()).collect::<Vec<_>>())
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|p| {
-            let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
-            let name = name.strip_suffix(".json.gz").unwrap_or("");
-            name.starts_with("v2_rec") && name.ends_with(suffix) && {
-                let rest = &name[6..name.len() - suffix.len()];
-                rest.chars().all(|c| c.is_ascii_digit())
-            }
-        })
-        .map(|p| {
-            let gz = flate2::read::GzDecoder::new(std::fs::File::open(&p).unwrap());
-            let v: Value = serde_json::from_reader(std::io::BufReader::new(gz)).unwrap();
-            (p.file_name().unwrap().to_string_lossy().into_owned(), v)
-        })
-        .collect();
-    out.sort_by(|a, b| a.0.cmp(&b.0));
-    out
-}
-
-fn candles(v: &Value) -> Vec<Candle> {
-    v["candles"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| {
-            let f = |i: usize| r[i].as_f64().unwrap_or(0.0);
-            Candle {
-                time: r[0].as_i64().unwrap(),
-                open: f(1),
-                high: f(2),
-                low: f(3),
-                close: f(4),
-                volume: f(5),
-                buy_volume: f(6),
-                sell_volume: f(7),
-                pool_sol: f(8),
-                market_cap_usd: f(9),
-            }
-        })
-        .collect()
-}
 
 struct Run {
     ft: ForwardTester,
@@ -87,9 +41,6 @@ fn run(v: &Value) -> Run {
 
 const TRACE_KEYS: [&str; 6] = ["mu", "h", "E_star", "P_up", "trend_confidence", "sigma_t"];
 
-fn rel(a: f64, b: f64) -> f64 {
-    if a == b { 0.0 } else { (a - b).abs() / a.abs().max(b.abs()).max(1e-300) }
-}
 
 /// First state whose trace differs beyond `tol`, with a description.
 fn first_divergence(v: &Value, r: &Run, tol: f64) -> Option<String> {
@@ -161,7 +112,7 @@ fn compare_trades(name: &str, v: &Value, r: &Run, legacy_midbar_exits: bool) -> 
 
 fn check(suffix: &str, trace_tol: f64) {
     let with_trace = suffix == "_instant";
-    let fx = fixtures(suffix);
+    let fx = fixtures("v2_rec", suffix);
     assert!(!fx.is_empty(), "no golden fixtures for suffix {suffix:?}");
     let mut errs = Vec::new();
     for (name, v) in &fx {

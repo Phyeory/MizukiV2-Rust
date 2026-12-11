@@ -274,12 +274,8 @@ impl Engine for V2Engine {
             self.try_entry(c)
         };
 
-        if signal != Signal::Exit {
-            if let Some(p) = self.position.as_mut() {
-                if t.high > p.peak {
-                    p.peak = t.high;
-                }
-            }
+        if let Some(p) = self.position.as_mut().filter(|p| signal != Signal::Exit && t.high > p.peak) {
+            p.peak = t.high;
         }
         Step {
             time: t.time,

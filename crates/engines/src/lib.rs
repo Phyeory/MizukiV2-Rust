@@ -1,0 +1,74 @@
+//! The single engine construction path (old `engine_factory`).
+//!
+//! Unknown parameter keys are ignored by every engine, so one mixed
+//! parameter bag can be handed to any version.
+
+use domain::{Engine, ParamMap};
+use engine_v1::{V1Config, V1Engine};
+use engine_v2::{ResolvedV2, V2Config, V2Engine};
+use serde_json::Value;
+
+/// Production default.
+pub const DEFAULT_VERSION: u8 = 2;
+/// Versions this build can construct.
+pub const VERSIONS: [u8; 2] = [1, 2];
+
+#[derive(Debug, thiserror::Error)]
+pub enum FactoryError {
+    #[error("unknown engine_version={0} (expected 1 or 2; V3/V4/V6 were dropped, see docs/MIGRATION.md)")]
+    UnknownVersion(i64),
+}
+
+/// Build a fresh engine.
+pub fn create(version: u8, params: &ParamMap) -> Result<Box<dyn Engine>, FactoryError> {
+    match version {
+        1 => Ok(Box::new(V1Engine::new(V1Config::from_params(params)))),
+        2 => Ok(Box::new(V2Engine::new(ResolvedV2::from_params(params)))),
+        v => Err(FactoryError::UnknownVersion(i64::from(v))),
+    }
+}
+
+/// Parse a wire `engine_version` (absent → V1, as the old API did).
+pub fn parse_version(v: Option<&Value>) -> Result<u8, FactoryError> {
+    let n = match v {
+        None | Some(Value::Null) => 1,
+        Some(v) => v.as_i64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())).unwrap_or(-1),
+    };
+    match u8::try_from(n) {
+        Ok(v) if VERSIONS.contains(&v) => Ok(v),
+        _ => Err(FactoryError::UnknownVersion(n)),
+    }
+}
+
+/// Every knob of `version` with its default — the source the frontend's
+/// parameter forms are generated from.
+pub fn defaults(version: u8) -> Result<Value, FactoryError> {
+    match version {
+        1 => Ok(V1Config::default().to_json()),
+        2 => Ok(V2Config::default().to_json()),
+        v => Err(FactoryError::UnknownVersion(i64::from(v))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_each_version() {
+        let p = ParamMap::new();
+        assert_eq!(create(1, &p).map(|e| e.version()).ok(), Some(1));
+        assert_eq!(create(2, &p).map(|e| e.version()).ok(), Some(2));
+        assert!(create(3, &p).is_err());
+        assert_eq!(parse_version(None).ok(), Some(1));
+        assert_eq!(parse_version(Some(&Value::from("2"))).ok(), Some(2));
+        assert!(parse_version(Some(&Value::from(6))).is_err());
+    }
+
+    #[test]
+    fn defaults_cover_production_knobs() {
+        let d = defaults(2).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        assert_eq!(d.get("v2_exit_delay_seconds").and_then(Value::as_f64), Some(20.0));
+        assert_eq!(d.get("n_particles").and_then(Value::as_f64), Some(200.0));
+    }
+}

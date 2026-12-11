@@ -1,3 +1,5 @@
+#![allow(clippy::expect_used, clippy::unwrap_used)]
+
 //! Bit-exact agreement of `domain::numeric` with NumPy 2.x on recorded arrays.
 
 use domain::numeric;

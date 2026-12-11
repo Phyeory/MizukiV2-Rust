@@ -186,3 +186,28 @@ mod tests {
         assert_eq!(round_half_even(2.6), 3.0);
     }
 }
+
+/// CPython (≥ 3.12) builtin `sum()` over floats: Neumaier-compensated.
+pub fn py_sum(a: impl IntoIterator<Item = f64>) -> f64 {
+    let mut s = 0.0_f64;
+    let mut c = 0.0_f64;
+    for x in a {
+        let t = s + x;
+        if s.abs() >= x.abs() {
+            c += (s - t) + x;
+        } else {
+            c += (x - t) + s;
+        }
+        s = t;
+    }
+    if c != 0.0 && c.is_finite() { s + c } else { s }
+}
+
+#[cfg(test)]
+mod py_sum_tests {
+    #[test]
+    fn compensates_like_cpython() {
+        assert_eq!(super::py_sum([0.1; 10]), 1.0);
+        assert_eq!(super::py_sum([1e100, 1.0, -1e100]), 1.0);
+    }
+}

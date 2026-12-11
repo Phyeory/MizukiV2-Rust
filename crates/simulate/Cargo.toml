@@ -12,6 +12,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+engine-v1.workspace = true
 engine-v2.workspace = true
 flate2 = "1"
 

@@ -214,7 +214,7 @@ pub fn decide(land: &Landscape, post: &PosteriorView, costs: &Costs, tau: f64) -
 /// `np.arange(start, stop, step)` for the horizon sweep.
 pub fn horizons(start: f64, stop: f64, step: f64) -> Vec<f64> {
     let len = ((stop - start) / step).ceil();
-    if !(len > 0.0) || !len.is_finite() {
+    if len.is_nan() || len <= 0.0 || !len.is_finite() {
         return Vec::new();
     }
     let len = len as usize;
