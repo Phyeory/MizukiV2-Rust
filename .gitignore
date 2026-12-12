@@ -19,3 +19,6 @@ results/
 v2_results/
 backtest_results/
 *.log
+
+# Standalone server binary (local build artifact)
+/pump-chart-bin
