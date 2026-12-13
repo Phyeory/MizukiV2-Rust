@@ -27,21 +27,34 @@ pub struct QualityConfig {
     pub dust_threshold_sol: f64,
     pub max_dust_share: f64,
     pub max_top_wallet_volume_share: f64,
+    // Continuity gate (2026-12-13): 90 s buckets over the sampled span;
+    // samples spanning < `motion_min_span_seconds` are a truncated burst
+    // and skip the coverage rules (recency still applies).
+    pub motion_bucket_seconds: i64,
+    pub motion_min_bucket_coverage: f64,
+    pub motion_max_quiet_bucket_run: i64,
+    pub motion_max_recency_seconds: f64,
+    pub motion_min_span_seconds: f64,
 }
 
 impl Default for QualityConfig {
     fn default() -> Self {
         QualityConfig {
             enabled: true,
-            max_swaps: 200,
-            lookback_seconds: 600.0,
+            max_swaps: 600,
+            lookback_seconds: 1800.0,
             timeout_seconds: 20.0,
-            min_swaps: 20,
-            min_unique_traders: 15,
+            min_swaps: 12,
+            min_unique_traders: 6,
             min_median_trade_sol: 0.005,
             dust_threshold_sol: 0.005,
             max_dust_share: 0.60,
             max_top_wallet_volume_share: 0.65,
+            motion_bucket_seconds: 90,
+            motion_min_bucket_coverage: 0.50,
+            motion_max_quiet_bucket_run: 3,
+            motion_max_recency_seconds: 180.0,
+            motion_min_span_seconds: 600.0,
         }
     }
 }
@@ -118,6 +131,28 @@ pub fn evaluate_trades(trades: &[Swap], cfg: &QualityConfig, mint: &str) -> Qual
     let first = valid.iter().fold(valid[0], |a, b| if b.time < a.time { b } else { a });
     let last = valid.iter().fold(valid[0], |a, b| if b.time > a.time { b } else { a });
     let (p0, p1) = (first.price, last.price);
+    // ── Continuity of motion (2026-12-13) ────────────────────────────────
+    let (t_first, t_last) = (first.time, last.time);
+    let span = (t_last - t_first).max(0.0);
+    let bucket_s = cfg.motion_bucket_seconds.max(10) as f64;
+    let n_buckets = if span > 0.0 { (span / bucket_s) as i64 + 1 } else { 1 };
+    let traded_buckets: std::collections::HashSet<i64> =
+        valid.iter().map(|t| (((t.time - t_first) / bucket_s) as i64).max(0)).collect();
+    let coverage = if n_buckets > 0 { traded_buckets.len() as f64 / n_buckets as f64 } else { 0.0 };
+    let (mut longest_quiet, mut run) = (0i64, 0i64);
+    for b in 0..n_buckets {
+        if traded_buckets.contains(&b) {
+            run = 0;
+        } else {
+            run += 1;
+            longest_quiet = longest_quiet.max(run);
+        }
+    }
+    let mut times: Vec<f64> = valid.iter().map(|t| t.time).collect();
+    times.sort_by(|a, b| a.total_cmp(b));
+    let max_gap = if times.len() > 1 { times.windows(2).map(|w| w[1] - w[0]).fold(0.0f64, f64::max) } else { span };
+    let recency = if t_last > 0.0 { Some((now() - t_last).max(0.0)) } else { None };
+    let motion_judged = span >= cfg.motion_min_span_seconds;
     let m = &mut v.metrics;
     m.insert("volume_sol".into(), json!(py_round(total, 6)));
     m.insert("buy_volume_sol".into(), json!(py_round(buy, 6)));
@@ -126,11 +161,18 @@ pub fn evaluate_trades(trades: &[Swap], cfg: &QualityConfig, mint: &str) -> Qual
     m.insert("dust_share".into(), json!(py_round(dust, 6)));
     m.insert("unique_traders".into(), json!(unique));
     m.insert("top_wallet_volume_share".into(), json!(py_round(top_wallet, 6)));
-    m.insert("window_seconds".into(), json!(((last.time - first.time) as i64).max(0)));
+    m.insert("window_seconds".into(), json!((span as i64).max(0)));
     m.insert(
         "price_change_pct".into(),
         if p0 > 0.0 { json!(py_round((p1 / p0 - 1.0) * 100.0, 4)) } else { Value::Null },
     );
+    m.insert("motion_span_seconds".into(), json!(py_round(span, 1)));
+    m.insert("motion_buckets".into(), json!(n_buckets));
+    m.insert("motion_bucket_coverage".into(), json!(py_round(coverage, 4)));
+    m.insert("motion_longest_quiet_run".into(), json!(longest_quiet));
+    m.insert("motion_max_gap_seconds".into(), json!(py_round(max_gap, 1)));
+    m.insert("motion_recency_seconds".into(), recency.map_or(Value::Null, |r| json!(py_round(r, 1))));
+    m.insert("motion_judged".into(), json!(motion_judged));
 
     if dust > cfg.max_dust_share && med < cfg.min_median_trade_sol {
         v.reasons.push(format!("dust_farm_{:.0}pct_med{med:.5}", dust * 100.0));
@@ -140,6 +182,22 @@ pub fn evaluate_trades(trades: &[Swap], cfg: &QualityConfig, mint: &str) -> Qual
     }
     if top_wallet > cfg.max_top_wallet_volume_share {
         v.reasons.push(format!("wallet_volume_control_{:.0}pct", top_wallet * 100.0));
+    }
+    if motion_judged {
+        if coverage < cfg.motion_min_bucket_coverage {
+            v.reasons.push(format!("no_motion_coverage_{:.0}pct_{n_buckets}buckets", coverage * 100.0));
+        } else if longest_quiet > cfg.motion_max_quiet_bucket_run {
+            v.reasons.push(format!("no_motion_gap_{longest_quiet}quiet_buckets"));
+        } else if let Some(r) = recency
+            && r > cfg.motion_max_recency_seconds
+        {
+            v.reasons.push(format!("no_motion_stale_{r:.0}s"));
+        }
+    } else if let Some(r) = recency
+        && r > cfg.motion_max_recency_seconds
+        && cfg.motion_max_recency_seconds > 0.0
+    {
+        v.reasons.push(format!("no_motion_stale_{r:.0}s"));
     }
     v.verdict = (if v.reasons.is_empty() { "pass" } else { "reject" }).into();
     v
@@ -275,5 +333,64 @@ async fn probe_inner(mint: String, cfg: QualityConfig, db_path: Option<std::path
             evaluate_trades(&trades, cfg, mint)
         }
         _ => QualityVerdict::unavailable(mint, "no_trade_data"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    fn tape(n: usize, wallets: usize, t0: f64, step: f64) -> Vec<Swap> {
+        (0..n)
+            .map(|i| Swap {
+                time: t0 + i as f64 * step,
+                price: 1.0 + i as f64 * 0.001,
+                sol: 0.05,
+                side: if i % 3 == 0 { "sell".into() } else { "buy".into() },
+                trader: format!("W{}", i % wallets),
+            })
+            .collect()
+    }
+
+    /// The user's motion definition: a print every ~30 s with ordinary
+    /// pauses — continuous, not hyperactive — must pass.
+    #[test]
+    fn slow_but_continuous_tape_passes() {
+        let t = now();
+        let rows = tape(40, 30, t - 40.0 * 30.0, 30.0);
+        let v = evaluate_trades(&rows, &QualityConfig::default(), "M");
+        assert_eq!(v.verdict, "pass", "{:?}", v.reasons);
+        assert_eq!(v.metrics["motion_bucket_coverage"], json!(1.0));
+    }
+
+    #[test]
+    fn burst_then_silence_is_rejected() {
+        let t = now();
+        let mut rows = tape(30, 25, t - 1800.0, 5.0);
+        rows.extend(tape(3, 3, t - 60.0, 30.0));
+        let v = evaluate_trades(&rows, &QualityConfig::default(), "M");
+        assert_eq!(v.verdict, "reject");
+        assert!(v.reasons.iter().any(|r| r.starts_with("no_motion_")), "{:?}", v.reasons);
+    }
+
+    #[test]
+    fn stale_last_print_is_rejected() {
+        let t = now();
+        // ends ~10 min ago
+        let rows = tape(40, 30, t - 1800.0, 30.0);
+        let v = evaluate_trades(&rows, &QualityConfig::default(), "M");
+        assert_eq!(v.verdict, "reject");
+        assert!(v.reasons.iter().any(|r| r.starts_with("no_motion_stale_")), "{:?}", v.reasons);
+    }
+
+    #[test]
+    fn truncated_burst_sample_skips_coverage_rules() {
+        let t = now();
+        let rows = tape(60, 40, t - 120.0, 2.0);
+        let v = evaluate_trades(&rows, &QualityConfig::default(), "M");
+        assert_eq!(v.metrics["motion_judged"], json!(false));
+        assert_eq!(v.verdict, "pass", "{:?}", v.reasons);
     }
 }

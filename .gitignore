@@ -22,3 +22,7 @@ backtest_results/
 
 # Standalone server binary (local build artifact)
 /pump-chart-bin
+
+# Runtime pulse-watch snapshot (regenerated; never commit)
+data/pulse_watch.json
+**/data/pulse_watch.json

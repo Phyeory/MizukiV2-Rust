@@ -76,19 +76,31 @@ fn holder_verdicts_match_python() {
 
 #[test]
 fn trade_flow_verdicts_match_python() {
+    // The fixture predates the 2026-12-13 continuity-of-motion policy and
+    // uses fixed 2026 timestamps — the recency rule (`now() - last`) is
+    // wall-clock dependent and would make every fixture case stale.  Pin
+    // the motion rules OFF here (they are unit-tested in
+    // `screen/src/quality.rs` with now-relative tapes, mirroring Python's
+    // test_market_quality.py) and compare only the metric keys the
+    // fixture carries.
     let exp = expected();
-    let cfg = QualityConfig::default();
+    let cfg = QualityConfig {
+        motion_min_span_seconds: f64::MAX,
+        motion_max_recency_seconds: 0.0,
+        // Pre-policy defaults (fixture era): min_swaps 20 / wallets 15.
+        min_swaps: 20,
+        min_unique_traders: 15,
+        ..QualityConfig::default()
+    };
     for (i, c) in exp["trades"].as_array().unwrap().iter().enumerate() {
         let trades: Vec<Swap> = serde_json::from_value(c["trades"].clone()).unwrap();
         let v = evaluate_trades(&trades, &cfg, "M");
         assert_eq!(v.verdict, c["verdict"].as_str().unwrap(), "case {i}");
         assert_eq!(serde_json::to_value(&v.reasons).unwrap(), c["reasons"], "case {i}");
-        assert!(
-            same(&Value::Object(v.metrics.clone()), &c["metrics"]),
-            "case {i}: {:?} vs {}",
-            v.metrics,
-            c["metrics"]
-        );
+        let want = c["metrics"].as_object().unwrap();
+        let got: Map<String, Value> =
+            v.metrics.iter().filter(|(k, _)| want.contains_key(*k)).map(|(k, x)| (k.clone(), x.clone())).collect();
+        assert!(same(&Value::Object(got.clone()), &c["metrics"]), "case {i}: {got:?} vs {}", c["metrics"]);
     }
 }
 

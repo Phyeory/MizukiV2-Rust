@@ -131,6 +131,12 @@ pub(crate) struct PulseStats {
     pub gate_tally: BTreeMap<String, u64>,
     pub total_migration_events: u64,
     pub last_migration_event_at: f64,
+    /// Alternating new_pools page cursor (2026-12-13): page 1 one poll,
+    /// page 2 the next — 2 calls/30 s stays inside the Gecko burst quota.
+    pub new_pool_page_idx: u64,
+    pub watch_last_persist: f64,
+    pub watch_dirty: bool,
+    pub watch_restored: u64,
 }
 
 #[derive(Debug, Default)]
@@ -161,6 +167,8 @@ struct Run {
 /// The autofeed (one per process).
 pub struct AutoFeed {
     cfg: Mutex<AutofeedConfig>,
+    /// Watch persistence file (Python `_pulse_watch_path`).
+    watch_path: std::path::PathBuf,
     screen: OrganicScreen,
     feed: FeedDb,
     /// The live corpus, for the recently-recorded dedupe.
@@ -174,6 +182,7 @@ impl AutoFeed {
         let screen = OrganicScreen::new(cfg.screen(), feed.clone());
         Arc::new(AutoFeed {
             cfg: Mutex::new(cfg),
+            watch_path: crate::watch::watch_path(),
             screen,
             feed,
             recordings,
@@ -248,6 +257,11 @@ impl AutoFeed {
             tracing::warn!("[AutoFeed] Already running — ignoring duplicate start()");
             return false;
         }
+        // Restore the persisted watch buffer before the loops start.
+        let restored = self.watch_restore();
+        if restored > 0 {
+            tracing::info!("[AutoFeed] Restored {restored} watch entries from {}", self.watch_path.display());
+        }
         let cfg = self.config();
         let (tx, rx) = signal::channel(false);
         run.stop = Some(tx);
@@ -311,6 +325,8 @@ impl AutoFeed {
         for h in side {
             h.abort();
         }
+        // Final forced persist so a clean stop loses nothing.
+        self.watch_persist(true);
         tracing::info!("[AutoFeed] Stopped");
     }
 
@@ -414,6 +430,61 @@ impl AutoFeed {
         tracing::info!("[AutoFeed] RELEASED {}… ({key}) — retry in {retry:.0}s", &mint[..mint.len().min(8)]);
     }
 
+    /// Throttled atomic write of the watch buffer (tmp + rename).
+    /// Persist failure never breaks the feed (debug-logged, as in Python).
+    pub(crate) fn watch_persist(&self, force: bool) {
+        let cfg = self.config();
+        if !cfg.pulse_watch_persist {
+            return;
+        }
+        let t = now();
+        let interval = cfg.pulse_watch_persist_seconds.max(5.0);
+        let rows = {
+            let mut st = self.st();
+            if !force && !st.pulse.watch_dirty {
+                return;
+            }
+            if !force && t - st.pulse.watch_last_persist < interval {
+                return;
+            }
+            st.pulse.watch_last_persist = t;
+            st.pulse.watch_dirty = false;
+            st.watch.snapshot()
+        };
+        let path = self.watch_path.clone();
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let tmp = path.with_extension("json.tmp");
+        let body = match serde_json::to_string(&rows) {
+            Ok(b) => b,
+            Err(e) => {
+                tracing::debug!("[AutoFeed] pulse watch persist failed: {e}");
+                return;
+            }
+        };
+        if let Err(e) = std::fs::write(&tmp, body).and_then(|()| std::fs::rename(&tmp, &path)) {
+            tracing::debug!("[AutoFeed] pulse watch persist failed: {e}");
+        }
+    }
+
+    /// Restore persisted watch entries; stale/corrupt snapshots degrade
+    /// to an empty watch (the poll loop refills within a minute).
+    pub(crate) fn watch_restore(&self) -> u64 {
+        let cfg = self.config();
+        if !cfg.pulse_watch_persist {
+            return 0;
+        }
+        let restored = (|| -> Option<usize> {
+            let body = std::fs::read_to_string(&self.watch_path).ok()?;
+            let rows: Vec<crate::watch::WatchSnapshot> = serde_json::from_str(&body).ok()?;
+            Some(self.st().watch.restore(rows, now(), cfg.pulse_watch_hours))
+        })()
+        .unwrap_or(0);
+        self.st().pulse.watch_restored = restored as u64;
+        restored as u64
+    }
+
     pub fn snapshot(&self) -> Value {
         let cfg = self.config();
         let running = self.is_running();
@@ -434,6 +505,17 @@ impl AutoFeed {
             "is_running": running,
             "discovery_source": "pulse (GeckoTerminal new_pools + PumpPortal)",
             "pulse_watch": st.watch.len(),
+            "pulse_watch_persist": cfg.pulse_watch_persist,
+            "pulse_watch_restored": p.watch_restored,
+            "tape_motion": {
+                "bucket_seconds": 90,
+                "min_bucket_coverage": 0.50,
+                "max_quiet_bucket_run": 3,
+                "max_recency_seconds": 180.0,
+                "min_span_seconds": 600.0,
+                "min_swaps": 12,
+                "min_unique_traders": 6,
+            },
             "pulse_last_poll_at": p.last_poll_at,
             "pulse_last_backfill_at": p.last_backfill_at,
             "pulse_last_error": p.last_error,

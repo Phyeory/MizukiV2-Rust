@@ -3,7 +3,9 @@
 //! market gates (or expire).
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sources::pulse::PulsePool;
 
@@ -50,6 +52,72 @@ impl WatchEntry {
     }
 }
 
+/// Persisted form of a watch entry (`data/pulse_watch.json`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WatchSnapshot {
+    pub mint: String,
+    #[serde(default)]
+    pub pool: String,
+    #[serde(default)]
+    pub quote_mint: String,
+    #[serde(default)]
+    pub created_at: f64,
+    #[serde(default)]
+    pub first_seen: f64,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub gecko: PulsePool,
+    /// Pair/rug snapshots are persisted but RESET on restore (see
+    /// [`Watch::restore`]); they ride along only so an operator can
+    /// inspect what the buffer held at persist time.
+    #[serde(default)]
+    pub pair: Option<Value>,
+    #[serde(default)]
+    pub rug: Option<RugFacts>,
+    #[serde(default)]
+    pub rug_at: f64,
+    #[serde(default)]
+    pub pumpfun_origin: Option<bool>,
+    #[serde(default)]
+    pub pool_owners: Vec<String>,
+    #[serde(default)]
+    pub next_refresh: f64,
+    #[serde(default)]
+    pub attempts: u32,
+}
+
+impl WatchSnapshot {
+    fn from_entry(e: &WatchEntry) -> Self {
+        WatchSnapshot {
+            mint: e.mint.clone(),
+            pool: e.pool.clone(),
+            quote_mint: e.quote_mint.clone(),
+            created_at: e.created_at,
+            first_seen: e.first_seen,
+            source: e.source.clone(),
+            gecko: e.gecko.clone(),
+            pair: e.pair.clone(),
+            rug: e.rug.clone(),
+            rug_at: e.rug_at,
+            pumpfun_origin: e.pumpfun_origin,
+            pool_owners: e.pool_owners.clone(),
+            next_refresh: e.next_refresh,
+            attempts: e.attempts,
+        }
+    }
+}
+
+/// Default watch-persistence path: `$PUMPCHART_PULSE_WATCH` or
+/// `data/pulse_watch.json` beside the executable's would-be data dir
+/// (mirrors Python `Path(__file__).parent / "data" / "pulse_watch.json"` —
+/// in Rust the data dir is the working `data/` directory).
+pub fn watch_path() -> PathBuf {
+    std::env::var_os("PUMPCHART_PULSE_WATCH")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("data").join("pulse_watch.json"))
+}
+
 /// Insertion-ordered watch buffer, deduplicated by mint.
 #[derive(Debug, Default)]
 pub struct Watch {
@@ -71,6 +139,46 @@ impl Watch {
 
     pub fn get_mut(&mut self, mint: &str) -> Option<&mut WatchEntry> {
         self.entries.iter_mut().find(|e| e.mint == mint)
+    }
+
+    /// Snapshot entries for persistence (pair/rug state included; restore
+    /// resets them so a stale snapshot never emits without a live refresh).
+    pub fn snapshot(&self) -> Vec<WatchSnapshot> {
+        self.entries.iter().map(WatchSnapshot::from_entry).collect()
+    }
+
+    /// Insert a restored entry (skips mints already watched and entries
+    /// whose watch window expired while offline).
+    pub fn restore(&mut self, rows: Vec<WatchSnapshot>, now: f64, watch_hours: f64) -> usize {
+        let ttl = watch_hours.max(0.1) * 3600.0;
+        let mut restored = 0;
+        for row in rows {
+            if row.mint.is_empty() || self.get_mut(&row.mint).is_some() {
+                continue;
+            }
+            let first_seen = if row.first_seen > 0.0 { row.first_seen } else { now };
+            if now - first_seen > ttl {
+                continue;
+            }
+            self.entries.push(WatchEntry {
+                mint: row.mint,
+                pool: row.pool,
+                quote_mint: row.quote_mint,
+                created_at: row.created_at,
+                first_seen,
+                source: row.source,
+                gecko: row.gecko,
+                pair: None,
+                rug: None,
+                rug_at: 0.0,
+                pumpfun_origin: row.pumpfun_origin,
+                pool_owners: row.pool_owners,
+                next_refresh: 0.0,
+                attempts: 0,
+            });
+            restored += 1;
+        }
+        restored
     }
 
     /// Add a discovered pool; returns false (after filling blanks) when the
@@ -133,6 +241,30 @@ mod tests {
 
     fn pool(mint: &str, vol: f64) -> PulsePool {
         PulsePool { mint: mint.into(), volume_1h: vol, created_at: 1_000_000.0, ..Default::default() }
+    }
+
+    #[test]
+    fn snapshot_restore_resets_emission_state_and_drops_expired() {
+        let mut w = Watch::default();
+        w.add(&pool("a", 1.0), 100.0);
+        w.add(&pool("b", 2.0), 100.0);
+        {
+            let e = w.get_mut("a").unwrap();
+            e.pair = Some(serde_json::json!({"dexId": "pumpswap"}));
+            e.rug_at = 150.0;
+            e.next_refresh = 999.0;
+            e.attempts = 3;
+        }
+        let mut snaps = w.snapshot();
+        let mut w2 = Watch::default();
+        // b's watch window expired offline (ttl 0.1h = 360s from first_seen 100
+        // → at t=500 it is 400s old); a stays live.
+        snaps[1].first_seen = 100.0;
+        snaps[0].first_seen = 400.0;
+        assert_eq!(w2.restore(snaps, 500.0, 0.1), 1);
+        let e = w2.get_mut("a").unwrap();
+        assert!(e.pair.is_none() && e.rug_at == 0.0 && e.next_refresh == 0.0 && e.attempts == 0);
+        assert_eq!(e.first_seen, 400.0);
     }
 
     #[test]

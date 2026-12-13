@@ -14,7 +14,7 @@ use crate::candidate::{Ready, RugFacts, best_pumpswap, gate_reasons};
 use crate::tune;
 
 /// Backfill rotation: (kind, argument, page).
-const BACKFILL: [(&str, &str, u32); 7] = [
+const BACKFILL: [(&str, &str, u32); 9] = [
     ("trending", "1h", 1),
     ("trending", "1h", 2),
     ("trending", "24h", 1),
@@ -22,6 +22,10 @@ const BACKFILL: [(&str, &str, u32); 7] = [
     ("trending", "6h", 1),
     ("top", "h24_volume_usd_desc", 1),
     ("top", "h24_volume_usd_desc", 2),
+    // 2026-12-13: page 3 of the 1h board + page 2 of 6h — a mover that
+    // fell off p1/p2 during a burst previously had no path back in.
+    ("trending", "1h", 3),
+    ("trending", "6h", 2),
 ];
 const REFRESH_BATCH: usize = 90;
 const RUG_FRESH_S: f64 = 300.0;
@@ -29,9 +33,18 @@ const RUG_FRESH_S: f64 = 300.0;
 impl AutoFeed {
     fn prune_watch(&self, t: f64) {
         let cfg = self.config();
-        let mut st = self.st();
-        let st = &mut *st;
-        st.watch.prune(t, cfg.pulse_watch_hours, cfg.pulse_max_watch.max(1) as usize, &st.fed_mints);
+        {
+            let mut st = self.st();
+            let before = st.watch.len();
+            let fed = st.fed_mints.clone();
+            st.watch.prune(t, cfg.pulse_watch_hours, cfg.pulse_max_watch.max(1) as usize, &fed);
+            if st.watch.len() != before {
+                st.pulse.watch_dirty = true;
+            }
+        }
+        // Throttled persist: catches up adds and prunes at most once per
+        // persist interval per prune call (Python `_pulse_prune`).
+        self.watch_persist(false);
     }
 
     /// Add pools; returns how many were new.
@@ -42,6 +55,7 @@ impl AutoFeed {
         for p in pools {
             if st.watch.add(p, t) {
                 new += 1;
+                st.pulse.watch_dirty = true;
                 bump(&mut st.pulse.source_tally, &p.source);
             }
         }
@@ -71,7 +85,20 @@ impl AutoFeed {
             }
             st.pulse.last_poll_at = t;
         }
-        let pools = pulse::new_pools(cfg.pulse_new_pool_pages.max(1) as u32).await;
+        // Alternate the new_pools page poll-to-poll (2026-12-13): pages
+        // 1+2 AND a backfill board every 30 s tripped GeckoTerminal's
+        // burst quota; alternating keeps 2 calls/30 s (the pre-existing
+        // budget) while covering page 2 every minute.
+        let np_pages = cfg.pulse_new_pool_pages.max(1) as u32;
+        let page = if np_pages >= 2 {
+            let mut st = self.st();
+            let p = 1 + (st.pulse.new_pool_page_idx % np_pages as u64) as u32;
+            st.pulse.new_pool_page_idx += 1;
+            p
+        } else {
+            1
+        };
+        let pools = pulse::new_pools(page).await;
         if pulse::last_status() == 429 {
             let mut st = self.st();
             st.pulse.geo_backoff_until = t + 90.0;
@@ -105,6 +132,18 @@ impl AutoFeed {
             } else {
                 pulse::top_pools(arg, max_age, page).await
             };
+            if pulse::last_status() == 429 {
+                // A backfill-board 429 must back off too — previously only
+                // new_pools 429s did, so a quota squeeze silently starved
+                // the backfill every poll (2026-12-13 audit).
+                let mut st = self.st();
+                st.pulse.geo_backoff_until = t + 90.0;
+                st.pulse.last_error = "geckoterminal 429 (backfill) — backing off 90s".into();
+                drop(st);
+                tracing::info!("[AutoFeed] Pulse: geckoterminal 429 (backfill) — backoff 90s");
+                self.prune_watch(t);
+                return;
+            }
             let added = self.add_pools(&hot);
             let mut st = self.st();
             st.pulse.total_backfill += added as u64;
@@ -160,7 +199,7 @@ impl AutoFeed {
         let cfg = self.config();
         let batch: Vec<String> = {
             let st = self.st();
-            let mut due: Vec<(f64, f64, String)> = st
+            let mut due: Vec<(f64, f64, String, bool)> = st
                 .watch
                 .iter()
                 .filter(|e| {
@@ -168,9 +207,17 @@ impl AutoFeed {
                         && !st.fed_mints.contains_key(&e.mint)
                         && st.feed_retry_after.get(&e.mint).copied().unwrap_or(0.0) <= t
                 })
-                .map(|e| (e.gecko.volume_1h, e.created_at, e.mint.clone()))
+                .map(|e| (e.gecko.volume_1h, e.created_at, e.mint.clone(), e.pair.is_none()))
                 .collect();
-            due.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.total_cmp(&a.1)));
+            // Never-refreshed entries first (restored snapshots have no
+            // pair yet and stale/zero gecko volume — ranking them by that
+            // volume starved them behind the whole buffer, 2026-12-13),
+            // then by known volume, then newest.
+            due.sort_by(|a, b| {
+                let a_rank = if a.3 { 0 } else { 1 };
+                let b_rank = if b.3 { 0 } else { 1 };
+                a_rank.cmp(&b_rank).then(b.0.total_cmp(&a.0)).then(b.1.total_cmp(&a.1))
+            });
             due.into_iter().take(REFRESH_BATCH).map(|x| x.2).collect()
         };
         if batch.is_empty() {

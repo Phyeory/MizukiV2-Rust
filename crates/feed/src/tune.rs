@@ -197,9 +197,10 @@ mod tests {
             ..Default::default()
         };
         let g = tuned_gates(&hot, &cf);
-        assert_eq!((g.min_mcap_usd, g.min_volume_usd, g.min_swaps), (20_000.0, 37_500.0, 450));
+        // $2.5k / 60 floors (2026-12-13) × 1.5 hot scale = $3,750 / 90.
+        assert_eq!((g.min_mcap_usd, g.min_volume_usd, g.min_swaps), (20_000.0, 3_750.0, 90));
         let cold = Conditions { venue_ratio: Some(0.1), ..hot };
-        assert_eq!(tuned_gates(&cold, &cf).min_swaps, 300);
+        assert_eq!(tuned_gates(&cold, &cf).min_swaps, 60);
         assert_eq!(effective_gates(Some(&hot), &cf, MAX_CONDITION_AGE_S + 1.0), Gates::user(&cf));
     }
 }

@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::http::Pacer;
@@ -14,7 +14,8 @@ pub const NETWORK: &str = "solana";
 pub const PUMPSWAP_DEX: &str = "pumpswap";
 
 /// One discovered pool.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct PulsePool {
     pub mint: String,
     pub pool: String,

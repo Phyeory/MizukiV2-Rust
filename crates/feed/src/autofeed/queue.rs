@@ -358,11 +358,14 @@ impl AutoFeed {
                             continue;
                         }
                         Some(q) if q.verdict == "reject" => {
-                            let sample_only = q
-                                .reasons
-                                .iter()
-                                .all(|r| r.starts_with("thin_tape") || r.starts_with("single_actor_tape"))
-                                && !q.reasons.is_empty();
+                            // 2026-12-13: no_motion_* joins the sample-artifact
+                            // family — a truncated burst sample has no span to
+                            // judge continuity on.
+                            let sample_only = q.reasons.iter().all(|r| {
+                                r.starts_with("thin_tape")
+                                    || r.starts_with("single_actor_tape")
+                                    || r.starts_with("no_motion_")
+                            }) && !q.reasons.is_empty();
                             if sample_only && cand.swaps >= SAMPLE_OVERRIDE_MIN_SWAPS {
                                 tracing::info!(
                                     "[AutoFeed] TAPE SAMPLE OVERRIDE ${} mint={}… reasons={:?} (1h swaps={} vol=${:.0})",
