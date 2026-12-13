@@ -11,6 +11,7 @@
 pub mod autofeed;
 pub mod candidate;
 pub mod config;
+pub mod newpairs;
 pub mod tune;
 pub mod watch;
 

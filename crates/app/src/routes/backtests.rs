@@ -11,7 +11,7 @@ use axum::routing::{delete, get, post};
 use backtest::BacktestError;
 use backtest::run::{Context, Options, Persist, Window, run_batch, run_one, select};
 use serde_json::{Map, Value, json};
-use simulate::Costs;
+use simulate::{Costs, ExecMode};
 
 use super::{AppState_, err, ok};
 use crate::state::AppState;
@@ -48,6 +48,11 @@ fn options(app: &AppState, b: &Map<String, Value>, persist: Persist) -> Result<(
         },
         entry_latency_seconds: f(b, "entry_latency_seconds", 0.0),
         exit_latency_seconds: f(b, "exit_latency_seconds", 0.0),
+        exec_mode: match b.get("exec_model").and_then(Value::as_str) {
+            Some("legacy") => ExecMode::Legacy,
+            Some("latency") => ExecMode::Latency,
+            _ => ExecMode::Instant,
+        },
         persist,
         ..Options::default()
     };

@@ -44,6 +44,7 @@ pub struct V2Engine {
     position: Option<Position>,
     bar_count: u64,
     time: i64,
+    last_tick: Option<Tick>,
     market_cap_usd: f64,
     regime: Regime,
     direction: Direction,
@@ -68,6 +69,7 @@ impl V2Engine {
             position: None,
             bar_count: 0,
             time: 0,
+            last_tick: None,
             market_cap_usd: 0.0,
             regime: Regime::Idle,
             direction: Direction::None,
@@ -195,6 +197,7 @@ impl Engine for V2Engine {
     fn update(&mut self, t: &Tick) -> Step {
         self.bar_count += 1;
         self.time = t.time;
+        self.last_tick = Some(*t);
         if t.market_cap_usd > 0.0 {
             self.market_cap_usd = t.market_cap_usd;
         }
@@ -254,6 +257,7 @@ impl Engine for V2Engine {
                 no_long_streak: self.no_long_streak,
                 flow: &self.flow,
                 holder_flow: &self.holder_flow,
+                gain_arm_pct: self.percoin.as_ref().map_or(self.resolved.cfg.gain_retrace_arm_pct, PerCoin::gain_arm_pct),
             };
             let pos = self.position.as_mut().map(|p| exits::evaluate(&ctx, p));
             match pos.flatten() {
@@ -364,6 +368,196 @@ impl Engine for V2Engine {
         self.holder_flow
             .recent_dev_sell(now.max(self.time), window, cfg)
             .map(|e| format!("dev_sell_exit:{}", short_wallet(&e.wallet)))
+    }
+
+    fn signal_capture(
+        &self,
+        signal: &str,
+        price: f64,
+    ) -> (serde_json::Value, serde_json::Value, serde_json::Value) {
+        use serde_json::{Value, json};
+        let r10 = |v: f64| -> f64 { (v * 1e10).round() / 1e10 };
+        let field = |live: serde_json::Value, threshold: serde_json::Value, cmp: &str, passed: serde_json::Value| {
+            json!({"live_value": live, "threshold": threshold, "comparison": cmp, "passed": passed})
+        };
+        let cfg = self.cfg();
+        let d = &self.decision;
+        let c = price;
+        let mut fields = serde_json::Map::new();
+        if signal == "buy" {
+            fields.insert(
+                "bar_count".into(),
+                field(json!(self.bar_count), json!(self.warmup.max(400)), ">", json!(null)),
+            );
+            fields.insert("trend_confidence".into(), field(json!(r10(self.ind.trend_confidence)), json!(cfg.entry_confidence_high), ">=", json!(null)));
+            fields.insert("ema_macro_gate_price_vs_ema_macro".into(), field(json!(r10(c)), json!(r10(self.ind.ema_macro)), ">=", json!(null)));
+            fields.insert("signal_strength_vs_S_strong".into(), field(json!(r10(self.ind.signal_strength)), json!(4.0), "<=", json!("blow_off_guard")));
+            fields.insert("signal_strength_vs_S_strong_x1.2".into(), field(json!(r10(self.ind.signal_strength)), json!(4.0 * 1.2), ">=", json!(null)));
+            fields.insert("v2_P_up".into(), field(json!(r10(d.p_up)), json!(r10(cfg.v2_p_up_min)), ">=", json!(null)));
+            fields.insert(
+                "v2_E_star".into(),
+                field(json!(r10(d.e_star)), json!(0.0), ">", json!(d.direction == 1 && d.e_star > 0.0)),
+            );
+            fields.insert("v2_direction".into(), field(json!(d.direction), json!(1), "==", json!(null)));
+            fields.insert("v2_sigma_t".into(), field(json!(r10(self.core.sigma_t)), json!(r10(cfg.v2_sigma_t_min)), ">=", json!(null)));
+            if cfg.iter05_decay_window > 0.0 {
+                fields.insert(
+                    "iter05_mu_dot_neg_frac".into(),
+                    field(
+                        json!(r10(self.core.decay_neg_count as f64 / cfg.iter05_decay_window)),
+                        json!(r10(cfg.iter05_decay_window_thresh)),
+                        "<",
+                        json!(null),
+                    ),
+                );
+            }
+            if self.market_cap_usd > 0.0 {
+                fields.insert("market_cap_usd".into(), field(json!(r10(self.market_cap_usd)), json!(null), "", json!(null)));
+                if cfg.mcap_low_usd > 0.0 {
+                    fields.insert("mcap_low_gate".into(), field(json!(r10(self.market_cap_usd)), json!(r10(cfg.mcap_low_usd)), ">=", json!(null)));
+                }
+                if cfg.mcap_high_usd > 0.0 {
+                    fields.insert("mcap_high_gate".into(), field(json!(r10(self.market_cap_usd)), json!(r10(cfg.mcap_high_usd)), "<=", json!(null)));
+                }
+            }
+            if cfg.v2_holder_flow_entry_block > 0.0 {
+                let has_dev = self
+                    .holder_flow
+                    .recent_dev_sell(self.time, cfg.v2_holder_flow_entry_window_seconds as i64, cfg)
+                    .is_some();
+                fields.insert(
+                    "holder_flow_entry_window".into(),
+                    field(
+                        json!(if has_dev { "recent_dev_sell_present" } else { "no_recent_dev_sell" }),
+                        json!(r10(cfg.v2_holder_flow_entry_window_seconds)),
+                        "s_clear",
+                        json!(null),
+                    ),
+                );
+            }
+        } else {
+            fields.insert("exit_trigger_price".into(), field(json!(r10(c)), json!(null), "", json!(null)));
+            if let Some(pos) = &self.position {
+                let entry = pos.entry;
+                if entry > 0.0 {
+                    let lerp = |lo: f64, hi: f64| {
+                        domain::position::confidence_lerp(lo, hi, self.ind.trend_confidence, cfg.confidence_low, cfg.confidence_high)
+                    };
+                    let tp = domain::position::effective_takeprofit_pct(
+                        cfg.takeprofit_pct,
+                        cfg.takeprofit_pct_low,
+                        cfg.takeprofit_pct_high,
+                        lerp,
+                    );
+                    if tp > 0.0 {
+                        fields.insert("tp_v2_exit_level".into(), field(json!(r10(c)), json!(r10(entry * (1.0 + tp / 100.0))), ">=", json!(null)));
+                    }
+                    let peak_gain = pos.peak / entry - 1.0;
+                    let floor_gain = peak_gain * (1.0 - cfg.gain_retrace_give_frac);
+                    let arm_pct = self.percoin.as_ref().map_or(cfg.gain_retrace_arm_pct, PerCoin::gain_arm_pct);
+                    fields.insert("gain_retrace_arm_peak_gain_pct".into(), field(json!(r10(peak_gain * 100.0)), json!(r10(arm_pct)), ">=", json!(null)));
+                    fields.insert("gain_retrace_exit_level".into(), field(json!(r10(c)), json!(r10(entry * (1.0 + floor_gain))), "<=", json!(null)));
+                    fields.insert("breakeven_scratch_exit_level".into(), field(json!(r10(c)), json!(r10(entry * (1.0 + cfg.breakeven_buffer_pct / 100.0))), ">=", json!(null)));
+                    fields.insert(
+                        "breakeven_scratch_arm_level".into(),
+                        field(json!(if pos.breakeven_armed { "armed" } else { "not_armed" }), json!(r10(cfg.breakeven_arm_dd_pct)), "% dd", json!(null)),
+                    );
+                    if cfg.v2_rate_split_enable > 0.0 {
+                        fields.insert("v2_rate_split_s".into(), field(json!(r10(d.down_split())), json!(r10(cfg.v2_rate_split_theta)), ">=", json!(null)));
+                        fields.insert("v2_rate_split_streak".into(), field(json!(pos.rate_split_streak), json!(cfg.v2_rate_split_persist as i64), ">=", json!(null)));
+                    }
+                    fields.insert("v2_P_down".into(), field(json!(r10(d.p_down)), json!(0.5), ">=", json!(null)));
+                    fields.insert("v2_P_down_vs_P_up".into(), field(json!(r10(d.p_down)), json!(r10(d.p_up)), ">", json!(null)));
+                    fields.insert("v2_P_down_vs_P_zero".into(), field(json!(r10(d.p_down)), json!(r10(d.p_zero)), ">", json!(null)));
+                    let bf_e = if d.e_star <= -900.0 { Value::Null } else { json!(r10(d.e_star)) };
+                    fields.insert(
+                        "v2_bayesian_flip_E_star".into(),
+                        field(bf_e.clone(), json!(0.0), ">", json!(d.direction != 1 && bf_e.is_number() && d.e_star > 0.0)),
+                    );
+                    if cfg.no_long_exit_bars > 0.0 {
+                        fields.insert("kelly_flat_streak".into(), field(json!(self.no_long_streak), json!(cfg.no_long_exit_bars as i64), ">=", json!(null)));
+                        fields.insert("kelly_flat_offside_level".into(), field(json!(r10(c)), json!(r10(entry * (1.0 - cfg.no_long_offside_pct / 100.0))), "<=", json!(null)));
+                        fields.insert("kelly_flat_mu_neg_frac".into(), field(json!(null), json!(0.0), ">=", json!(null)));
+                    }
+                    if cfg.v2_evr_enable > 0.0 {
+                        fields.insert("evr_confirm_level".into(), field(json!(r10(pos.peak)), json!(r10(entry * (1.0 + cfg.v2_evr_confirm_pct / 100.0))), "<", json!(null)));
+                        fields.insert("evr_offside_level".into(), field(json!(r10(c)), json!(r10(entry * (1.0 - cfg.v2_evr_offside_min_pct / 100.0))), "<=", json!(null)));
+                        if let Some(ratio) = self.flow.buy_ratio(self.time, cfg.v2_evr_flow_window as i64, cfg.v2_evr_volume_min_sol) {
+                            fields.insert("evr_trailing_buy_ratio".into(), field(json!(r10(ratio)), json!(r10(cfg.v2_evr_buy_ratio_max)), "<", json!(null)));
+                        }
+                        if let Some(share) = self.flow.max_second_sell_share(self.time, cfg.v2_evr_skip_conc_window as i64, cfg.v2_evr_volume_min_sol) {
+                            fields.insert("evr_maxsec_sell_share".into(), field(json!(r10(share)), json!(r10(cfg.v2_evr_skip_sell_conc_min)), "<=", json!(null)));
+                        }
+                    }
+                    fields.insert("reversal_bar_count".into(), field(json!(self.reversal_bar_count), json!(cfg.reversal_exit_bars as i64), ">=", json!(null)));
+                }
+            }
+            if cfg.v2_holder_flow_exit_enable > 0.0 {
+                fields.insert(
+                    "holder_flow_exit_window".into(),
+                    field(json!("dev_sell_scanned"), json!(r10(cfg.v2_holder_flow_exit_window_seconds)), "s_window", json!(null)),
+                );
+            }
+            fields.insert("exit_regime".into(), field(json!(self.regime.as_str()), json!(null), "", json!(null)));
+        }
+
+        // Coefficients: full cfg via the knob JSON (dashboard names).
+        let coeffs = cfg.to_json();
+
+        // Engine state: posterior + indicators + counters.
+        let st = &self.core.state;
+        let mut state = json!({
+            "v2_x": r10(st.x), "v2_mu": r10(st.mu), "v2_h": r10(st.h),
+            "v2_phi": r10(st.phi), "v2_ell": r10(st.ell), "v2_var_phi": r10(st.var_phi),
+            "v2_regime": r10(st.regime.code() as f64),
+            "v2_sigma_t": r10(self.core.sigma_t),
+            "v2_mu_dot": r10(self.core.mu_dot),
+            "m_hat": r10(self.ind.m_hat), "p_hat": r10(self.ind.p_hat),
+            "trend_confidence": r10(self.ind.trend_confidence),
+            "ema_fast_val": r10(self.ind.ema_fast), "ema_slow_val": r10(self.ind.ema_slow),
+            "ema_macro_val": r10(self.ind.ema_macro), "atr_val": r10(self.ind.atr),
+            "bar_count": self.bar_count, "reversal_bar_count": self.reversal_bar_count,
+            "trend_bar_count": 0, "exhaustion_bar_count": 0,
+        });
+        if let Some(pos) = &self.position {
+            if let Some(m) = state.as_object_mut() {
+                m.insert("entry_price".into(), json!(r10(pos.entry)));
+                m.insert("peak_price".into(), json!(r10(pos.peak)));
+                if pos.entry > 0.0 {
+                    m.insert("peak_gain_pct".into(), json!(r10((pos.peak / pos.entry - 1.0) * 100.0)));
+                }
+            }
+        }
+        (Value::Object(fields), coeffs, state)
+    }
+
+    fn debug_tick(&self) -> Option<Vec<serde_json::Value>> {
+        let pos = self.position.as_ref()?;
+        let d = &self.decision;
+        let r = |v: f64, nd: i32| -> serde_json::Value {
+            let f = 10f64.powi(nd);
+            serde_json::json!((v * f).round() / f)
+        };
+        let lt = self.last_tick?;
+        Some(vec![
+            serde_json::json!(self.time),
+            r(lt.open, 12),
+            r(lt.high, 12),
+            r(lt.low, 12),
+            r(lt.close, 12),
+            r(pos.entry, 12),
+            r(pos.peak, 12),
+            r(d.k_up, 8),
+            r(d.k_down, 8),
+            r(d.p_up, 6),
+            r(d.p_down, 6),
+            r(d.p_zero, 6),
+            serde_json::json!(d.direction),
+            r(d.e_star, 6),
+            r(d.tau, 2),
+            serde_json::json!(self.exit_reason),
+            serde_json::json!(self.no_long_streak),
+        ])
     }
 
     fn version(&self) -> u8 {

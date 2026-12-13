@@ -194,6 +194,7 @@ impl Trader {
                 Effect::Journal(kind, data) => self.journal.event(&kind, data),
                 Effect::Signal(rec) => self.journal.side("signals.jsonl", &rec),
                 Effect::Intake(rec) => self.journal.side("intake_audit.jsonl", &rec),
+                Effect::Tick(line) => self.journal.side_raw("engine_ticks.jsonl", &line),
                 Effect::Log(level, msg) => self.journal.log(level, &msg),
             }
         }

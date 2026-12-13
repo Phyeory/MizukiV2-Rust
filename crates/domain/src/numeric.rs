@@ -111,9 +111,22 @@ pub fn percentile(a: &[f64], q: f64) -> f64 {
 
 /// Sample covariance `np.cov(x, y)[0, 1]` (ddof = 1).
 ///
-/// NumPy evaluates the cross product through BLAS; this left fold can differ
-/// from it in the last bits.  Its only consumer (`kappa_mu`) is clipped to a
-/// narrow band, so the difference does not reach a decision in practice.
+/// NumPy's `cov` centres the 2×N matrix and evaluates `dot(X, X.T) * (1/fact)`
+/// through BLAS `dgemm` (Accelerate on this platform).  The dgemm K-reduction
+/// order is an undocumented microkernel schedule that no closed-form
+/// summation (sequential, FMA-sequential, pairwise, blocked lanes, split-K,
+/// correctly-rounded) reproduces bit-for-bit across sizes — verified
+/// empirically over dozens of schemes.  What CAN be matched is the error
+/// envelope: the pairwise `sum` of products is the closest simple reduction
+/// to dgemm's result (mean ~3 ulp vs ~11 ulp for a left fold, max 27 vs 108
+/// over a 60-case sweep), so `kappa_mu` agrees to ~1e-15 relative and only
+/// knife-edge downstream decisions can flip (observed: 9/3567 recordings on
+/// the original corpus, all through per-coin recalibration timing).
+///
+/// This is the one numerics point where bit-exact parity with the Python
+/// oracle is not achievable in portable Rust: reproducing it would require
+/// linking the same Accelerate dgemm (or reverse-engineering Apple's
+/// kernel schedule).  Trade-off accepted and documented in MIGRATION.md.
 pub fn cov(x: &[f64], y: &[f64]) -> f64 {
     let n = x.len().min(y.len());
     if n < 2 {
@@ -121,11 +134,8 @@ pub fn cov(x: &[f64], y: &[f64]) -> f64 {
     }
     let mx = mean(&x[..n]);
     let my = mean(&y[..n]);
-    let mut acc = 0.0;
-    for i in 0..n {
-        acc += (x[i] - mx) * (y[i] - my);
-    }
-    acc * (1.0 / (n as f64 - 1.0))
+    let prod: Vec<f64> = (0..n).map(|i| (x[i] - mx) * (y[i] - my)).collect();
+    sum(&prod) * (1.0 / (n as f64 - 1.0))
 }
 
 /// `np.clip` for a scalar (NaN propagates, unlike `f64::clamp` on bounds).
@@ -291,5 +301,52 @@ mod py_round_tests {
             assert_eq!(py_round(v, 5), r5, "{v}");
         }
         assert!(py_round(-2.5e-6, 2).is_sign_negative());
+    }
+}
+
+#[cfg(test)]
+mod cov_tests {
+    use super::cov;
+
+    /// Deterministic pseudo-data (sin/cos mixes).
+    fn series(n: usize, seed: f64) -> (Vec<f64>, Vec<f64>) {
+        let x: Vec<f64> = (0..n).map(|i| (i as f64 * 0.013 + seed).sin() * 0.01 + (i as f64 * 0.11).cos() * 0.003).collect();
+        let y: Vec<f64> = (0..n).map(|i| (i as f64 * 0.007 + seed * 2.0).sin() * 0.3 + (i as f64 * 0.05).cos() * 0.07).collect();
+        (x, y)
+    }
+
+    fn ulp_diff(a: f64, b: f64) -> u64 {
+        let (ia, ib) = (a.to_bits() as i64, b.to_bits() as i64);
+        let na = if ia < 0 { i64::MIN - ia } else { ia };
+        let nb = if ib < 0 { i64::MIN - ib } else { ib };
+        (na - nb).unsigned_abs()
+    }
+
+    /// `cov` tracks NumPy's dgemm-backed `np.cov` to a few ulp (bit-exact is
+    /// not achievable portably — see the `cov` doc).  Recorded NumPy 2.4.3
+    /// values; tolerance is generous vs the observed envelope.
+    #[test]
+    fn cov_close_to_numpy() {
+        let cases: &[(usize, f64, f64)] = &[
+            (2, 0.3, 8.684570445470067e-08),
+            (7, 1.1, 4.499096198409254e-07),
+            (8, 0.7, 8.563978591516251e-08),
+            (9, 2.2, 2.155685726035877e-06),
+            (100, 0.9, -1.2396432238345066e-05),
+            (119, 1.7, 0.00019155316326843394),
+            (120, 0.4, 1.1453299910078192e-05),
+            (121, 2.9, -0.00019094176620123706),
+            (199, 1.3, 0.0006519627394423377),
+            (200, 0.2, 7.190648889148933e-05),
+            (233, 2.6, -0.00043712705858996355),
+            (600, 1.9, 0.0009016325060745352),
+            (1000, 0.6, -5.3112022413293265e-06),
+            (4097, 2.4, 2.930976794923347e-05),
+        ];
+        for &(n, seed, want) in cases {
+            let (x, y) = series(n, seed);
+            let got = cov(&x, &y);
+            assert!(ulp_diff(got, want) <= 256, "n={n} seed={seed}: got {got:?} want {want:?} ulps={}", ulp_diff(got, want));
+        }
     }
 }

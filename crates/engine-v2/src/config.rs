@@ -117,6 +117,14 @@ domain::knobs! {
         v2_percoin_cal_interval_seconds: f64 = 100.0,
         v2_percoin_cal_blend: f64 = 1.0,
         v2_percoin_cal_window: f64 = 600.0,
+        // ── Per-coin harvest-geometry refinement (iter90; rejected
+        // production candidate: harvestcal default OFF keeps it inert) ──
+        v2_harvestcal_enable: f64 = 0.0,
+        v2_harvest_arm_scale: f64 = 1.0,
+        v2_harvest_arm_min: f64 = 4.0,
+        v2_harvest_arm_max: f64 = 14.0,
+        v2_percoin_geo_enable: f64 = 1.0,
+        v2_percoin_geo_requires_mintcal: f64 = 0.0,
         // ── Decision horizon (iter90e) ──────────────────────────────────
         v2_tau_vr_enable: f64 = 1.0,
         v2_tau_vr_scale: f64 = 1.0,
@@ -142,6 +150,8 @@ pub struct ResolvedV2 {
     /// Set by the calibration layer: the SDE coefficients came from a
     /// calibration fit, so the per-coin online layer may refine them.
     pub calibration_sourced: bool,
+    /// Set by the calibration layer: the harvest geometry came from a fit.
+    pub geometry_sourced: bool,
 }
 
 impl ResolvedV2 {
@@ -150,7 +160,14 @@ impl ResolvedV2 {
         let applied = cfg.merge(params);
         let calibration_sourced =
             params.get("_calibration_sourced").and_then(<bool as domain::Knob>::from_json).unwrap_or(false);
-        ResolvedV2 { cfg, explicit: applied.into_iter().map(str::to_string).collect(), calibration_sourced }
+        let geometry_sourced =
+            params.get("_geometry_sourced").and_then(<bool as domain::Knob>::from_json).unwrap_or(false);
+        ResolvedV2 {
+            cfg,
+            explicit: applied.into_iter().map(str::to_string).collect(),
+            calibration_sourced,
+            geometry_sourced,
+        }
     }
 
     /// Engine intakes before signals may fire (old adapter semantics:
@@ -171,6 +188,24 @@ impl ResolvedV2 {
         let explicit = self.explicit.contains("v2_percoin_cal_enable");
         c.v2_percoin_cal_enable > 0.0
             && !(c.v2_percoin_requires_mintcal > 0.0 && !self.calibration_sourced && !explicit)
+    }
+
+    /// Whether the online geometry refinement runs (old adapter gate:
+    /// harvestcal AND geo-enable AND (sourced OR explicit) AND
+    /// (not requires-mint OR calibrated OR explicit)).
+    pub fn geometry_enabled(&self) -> bool {
+        let c = &self.cfg;
+        let geo_explicit = self.explicit.contains("v2_percoin_geo_enable");
+        c.v2_harvestcal_enable > 0.0
+            && c.v2_percoin_geo_enable > 0.0
+            && (self.geometry_sourced || geo_explicit)
+            && (c.v2_percoin_geo_requires_mintcal <= 0.0 || self.calibration_sourced || geo_explicit)
+    }
+
+    /// An explicit user `gain_retrace_arm_pct` not from calibration is
+    /// never refined mid-session (old `_geom_arm_protected`).
+    pub fn geometry_arm_protected(&self) -> bool {
+        self.explicit.contains("gain_retrace_arm_pct") && !self.geometry_sourced
     }
 }
 

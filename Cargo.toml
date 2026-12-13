@@ -4,6 +4,9 @@ members = [
     "crates/domain",
     "crates/engine-v1",
     "crates/engine-v2",
+    "crates/engine-v3",
+    "crates/engine-v4",
+    "crates/engine-v6",
     "crates/engines",
     "crates/simulate",
     "crates/store",
@@ -57,6 +60,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 domain = { path = "crates/domain" }
 engine-v1 = { path = "crates/engine-v1" }
 engine-v2 = { path = "crates/engine-v2" }
+engine-v3 = { path = "crates/engine-v3" }
+engine-v4 = { path = "crates/engine-v4" }
+engine-v6 = { path = "crates/engine-v6" }
 engines = { path = "crates/engines" }
 simulate = { path = "crates/simulate" }
 store = { path = "crates/store" }

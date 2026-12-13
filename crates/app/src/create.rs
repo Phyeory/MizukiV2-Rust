@@ -129,36 +129,65 @@ pub async fn get_or_create(app: &Arc<AppState>, mut req: CreateReq) -> Outcome {
         req.token_symbol = field("symbol");
     }
 
-    // One creation per mint at a time: later callers wait for the first.
-    if !lock(&app.creating).insert(req.mint.clone()) {
-        for _ in 0..600 {
-            tokio::time::sleep(Duration::from_millis(250)).await;
-            if !lock(&app.creating).contains(&req.mint) {
-                break;
-            }
-        }
-        return match app.active_session(&req.mint) {
-            Some(s) => Outcome::Existing(s),
-            None => Outcome::Refused(Refused::Failed("concurrent creation failed".into())),
+    // One creator per mint (Python `asyncio.shield(inflight)`): concurrent
+    // callers for the same mint await the SAME detached creation, however
+    // long calibration takes — no poll-and-give-up deadline.  The creation
+    // runs in a spawned task publishing its single result on a watch
+    // channel, so a caller disconnecting mid-calibration never aborts it
+    // for the other waiters (shield semantics).
+    let mint_key = req.mint.clone();
+    let shared_rx = {
+        let map = lock(&app.creating);
+        map.get(&mint_key).cloned()
+    };
+    if let Some(mut rx) = shared_rx {
+        return match rx.wait_for(Option::is_some).await {
+            Ok(slot) => match slot.clone().expect("waited for Some") {
+                Ok(arc) => Outcome::Existing(arc),
+                Err(e) => Outcome::Refused(Refused::Failed(e)),
+            },
+            Err(_) => Outcome::Refused(Refused::Failed("concurrent creation failed".into())),
         };
     }
-    let mint = req.mint.clone();
-    let out = if app.slot_available(req.reserved_spawn) {
-        match create(app, req, buy_size, info, source).await {
-            Ok(Outcome::Created(s)) => Outcome::Created(s),
-            Ok(o) => o,
-            Err(e) => {
-                tracing::error!(%mint, "[LIVE] session creation failed: {e:#}");
-                Outcome::Refused(Refused::Failed(e.to_string()))
-            }
-        }
-    } else {
+    if !app.slot_available(req.reserved_spawn) {
         let cap = app.session_cap();
-        tracing::warn!(%mint, "[LIVE] session cap reached ({cap}); raise 'Max Concurrent Feeds' or stop a session");
-        Outcome::Refused(Refused::AtCapacity(cap))
-    };
-    lock(&app.creating).remove(&mint);
-    out
+        tracing::warn!(%mint_key, "[LIVE] refusing new session — at capacity ({cap})");
+        return Outcome::Refused(Refused::AtCapacity(cap));
+    }
+    let (tx, rx) = tokio::sync::watch::channel(None);
+    lock(&app.creating).insert(mint_key.clone(), rx);
+    let app2 = app.clone();
+    let mint2 = mint_key.clone();
+    tokio::spawn(async move {
+        let result = match create(&app2, req, buy_size, info, source).await {
+            Ok(Outcome::Created(s)) | Ok(Outcome::Existing(s)) => Ok(s),
+            Ok(Outcome::Refused(r)) => Err(format!("{r:?}")),
+            Err(e) => {
+                tracing::error!(%mint2, "[LIVE] session creation failed: {e:#}");
+                Err(e.to_string())
+            }
+        };
+        let _ = tx.send(Some(result));
+    });
+    // The creator itself is a waiter on the shared result (shield).
+    let mut mine = lock(&app.creating).get(&mint_key).cloned().expect("just inserted");
+    let joined = mine.wait_for(Option::is_some).await;
+    lock(&app.creating).remove(&mint_key);
+    match joined {
+        Ok(slot) => match slot.clone().expect("waited for Some") {
+            Ok(s) => Outcome::Created(s),
+            Err(e) => {
+                // `create()` refusals surface as strings here; map the cap
+                // refusal back to its typed outcome for callers.
+                if e.starts_with("AtCapacity") {
+                    Outcome::Refused(Refused::AtCapacity(app.session_cap()))
+                } else {
+                    Outcome::Refused(Refused::Failed(e))
+                }
+            }
+        },
+        Err(_) => Outcome::Refused(Refused::Failed("concurrent creation failed".into())),
+    }
 }
 
 fn fleet(primary: u8, extra: &[u8]) -> Vec<u8> {

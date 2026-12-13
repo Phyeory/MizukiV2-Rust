@@ -17,6 +17,28 @@ const JOIN_SLACK_S: f64 = 600.0;
 /// Default freshness of a cached organic-screen profile.
 pub const PROFILE_TTL_S: f64 = 600.0;
 
+/// Python-equality for JSON values: numbers compare by value across
+/// int/float representations (`22 == 22.0` in Python, unequal as serde
+/// `Value`s), recursively through objects/arrays.  Used for profile and
+/// reject-memory fingerprints so a shared DB behaves identically after a
+/// cross-stack cutover regardless of which side wrote a numeric knob.
+pub fn py_value_eq(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => match (x.as_f64(), y.as_f64(), x.as_i64(), y.as_i64(), x.as_u64(), y.as_u64()) {
+            (Some(fx), Some(fy), _, _, _, _) if x.is_f64() || y.is_f64() => fx == fy,
+            (_, _, Some(ix), Some(iy), _, _) => ix == iy,
+            (_, _, _, _, Some(ux), Some(uy)) => ux == uy,
+            _ => x.to_string() == y.to_string(),
+        },
+        (Value::Array(xs), Value::Array(ys)) => xs.len() == ys.len() && xs.iter().zip(ys).all(|(u, v)| py_value_eq(u, v)),
+        (Value::Object(xs), Value::Object(ys)) => {
+            xs.len() == ys.len()
+                && xs.iter().all(|(k, v)| ys.get(k).is_some_and(|w| py_value_eq(v, w)))
+        }
+        _ => a == b,
+    }
+}
+
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS feed_events (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -214,7 +236,7 @@ impl FeedDb {
             )
             .optional()
             .ok()??;
-        if now() - p.fetched_at > ttl_s || params.is_some_and(|want| *want != p.params) {
+        if now() - p.fetched_at > ttl_s || params.is_some_and(|want| !py_value_eq(want, &p.params)) {
             return None;
         }
         Some(p)
@@ -250,7 +272,7 @@ impl FeedDb {
             let stored = obj.get("screen_params").filter(|v| v.is_object()).cloned();
             if let (Some(want), Some(s)) = (params, stored.as_ref())
                 && s.as_object().is_some_and(|o| !o.is_empty())
-                && s != want
+                && !py_value_eq(s, want)
             {
                 continue;
             }
@@ -454,4 +476,22 @@ pub fn compute_tape_outcome(candles: &[[f64; 6]], event_ts: f64) -> Outcome {
         out.forward_return_pct_30m = Some(round2((last / base - 1.0) * 100.0));
     }
     out
+}
+
+#[cfg(test)]
+mod py_value_eq_tests {
+    use super::py_value_eq;
+    use serde_json::json;
+
+    #[test]
+    fn numbers_compare_by_value() {
+        assert!(py_value_eq(&json!(22), &json!(22.0)));
+        assert!(py_value_eq(&json!(22.0), &json!(22)));
+        assert!(py_value_eq(&json!({"a": 22, "b": [1, 2.5]}), &json!({"b": [1.0, 2.5], "a": 22.0})));
+        assert!(!py_value_eq(&json!(22), &json!(23)));
+        assert!(!py_value_eq(&json!(22), &json!(22.5)));
+        assert!(!py_value_eq(&json!({"a": 1}), &json!({"a": 1, "b": 2})));
+        assert!(py_value_eq(&json!(true), &json!(true)));
+        assert!(!py_value_eq(&json!(1), &json!(true)));
+    }
 }

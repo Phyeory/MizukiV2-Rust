@@ -6,11 +6,13 @@ use std::sync::atomic::{AtomicU64, AtomicUsize};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use feed::AutoFeed;
+use feed::newpairs::NewPairsFeed;
 use live::{KeyStore, SettingsStore};
 use serde_json::Value;
-use store::{BacktestDb, DataPaths, FeedDb, RecordingsCorpus, RecordingsDb};
+use store::{BacktestDb, DataPaths, FeedDb, NewPairsDb, RecordingsCorpus, RecordingsDb};
 use tokio::sync::{Semaphore, broadcast};
 
+use crate::newpairs_session::NewPairSession;
 use crate::session::LiveSession;
 
 /// Live sessions starting at once from the autofeed.
@@ -50,12 +52,20 @@ pub struct AppState {
     pub keys: KeyStore,
     pub settings: SettingsStore,
     pub autofeed: Arc<AutoFeed>,
+    pub newpairs: NewPairsDb,
+    pub newpair_feed: Arc<NewPairsFeed>,
     /// `/ws/autofeed` fan-out.
     pub autofeed_tx: broadcast::Sender<String>,
+    pub newpair_feed_tx: broadcast::Sender<String>,
+    pub newpair_sessions: Mutex<HashMap<String, Arc<NewPairSession>>>,
+    pub newpair_completed: Mutex<Vec<Value>>,
     pub counters: Counters,
     pub sessions: Mutex<HashMap<String, Arc<LiveSession>>>,
-    /// Mints whose session is being created right now.
-    pub creating: Mutex<HashSet<String>>,
+    /// In-flight session creations keyed by mint (one shared detached task
+    /// per mint publishing its single result on a `watch` channel, awaited
+    /// by every concurrent caller — Python `_session_create_inflight` +
+    /// `asyncio.shield`).
+    pub creating: Mutex<HashMap<String, tokio::sync::watch::Receiver<Option<std::result::Result<Arc<LiveSession>, String>>>>>,
     pub completed: Mutex<Vec<Value>>,
     pub trade_events: Mutex<Vec<Value>>,
     pub recorders: Mutex<HashMap<i64, Recorder>>,
@@ -81,7 +91,10 @@ impl AppState {
         feed_db.init()?;
         sources::vr::set_sidecar(paths.unseen_db.clone());
         let autofeed = AutoFeed::new(feed::AutofeedConfig::default(), feed_db.clone(), Some(recordings.clone()));
+        let newpairs = NewPairsDb::new(&paths.newpairs_db);
+        newpairs.init()?;
         let (autofeed_tx, _) = broadcast::channel(200);
+        let (newpair_feed_tx, _) = broadcast::channel(200);
         Ok(Arc::new(AppState {
             log_root: paths.dir.join("live_logs"),
             results_dir,
@@ -93,7 +106,12 @@ impl AppState {
             backtests,
             feed_db,
             autofeed,
+            newpairs,
+            newpair_feed: Arc::new(NewPairsFeed::default()),
             autofeed_tx,
+            newpair_feed_tx,
+            newpair_sessions: Mutex::default(),
+            newpair_completed: Mutex::default(),
             counters: Counters::default(),
             sessions: Mutex::default(),
             creating: Mutex::default(),

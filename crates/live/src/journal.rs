@@ -125,6 +125,13 @@ impl Journal {
         }
     }
 
+    /// Append a pre-serialized JSON line (e.g. an `engine_ticks.jsonl` row).
+    pub fn side_raw(&self, file: &str, line: &str) {
+        if let Ok(mut f) = open(&self.dir.join(file)) {
+            let _ = writeln!(f, "{line}");
+        }
+    }
+
     pub fn close(&self, summary: Value) {
         self.event("session_close", summary);
     }

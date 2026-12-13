@@ -4,7 +4,7 @@
 
 mod tester;
 
-pub use tester::{Action, Costs, ForwardTester, Outcome, SimTrade, Stats, intrabar_price};
+pub use tester::{Action, Costs, ExecMode, ForwardTester, Outcome, SimTrade, Stats, intrabar_price};
 
 use domain::{Candle, Engine};
 

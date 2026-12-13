@@ -71,6 +71,64 @@ pub struct AutofeedConfig {
     pub pulse_direct_pool_min_age_hours: f64,
     pub feed_retry_seconds: f64,
     pub migration_discovery_enabled: bool,
+    // ── Legacy GMGN-era fields: kept for snapshot schema compatibility
+    // (inert; the pulse discovery replaced them).  Python still reports
+    // them in `snapshot()` and accepts them in config merges.
+    #[serde(default = "default_interval")]
+    pub interval: String,
+    #[serde(default = "default_platforms")]
+    pub platforms: String,
+    #[serde(default = "default_true")]
+    pub require_migration_exchange: bool,
+    #[serde(default = "default_migration_exchanges")]
+    pub migration_exchanges: String,
+    #[serde(default)]
+    pub spike_ratio_max: f64,
+    #[serde(default = "default_order_by")]
+    pub order_by: String,
+    #[serde(default)]
+    pub live_min_volume_usd: f64,
+    #[serde(default)]
+    pub live_min_swaps: i64,
+    pub max_top10_holder_rate: Option<f64>,
+    pub max_rug_ratio: Option<f64>,
+    pub max_bundler_rate: Option<f64>,
+    pub max_insider_rate: Option<f64>,
+    pub max_rat_trader_rate: Option<f64>,
+    pub max_entrapment_ratio: Option<f64>,
+    pub max_bot_degen_rate: Option<f64>,
+    pub max_dev_team_hold_rate: Option<f64>,
+    pub max_top70_sniper_hold_rate: Option<f64>,
+    pub max_twitter_create_token_count: Option<i64>,
+    #[serde(default)]
+    pub reject_cto_flag: bool,
+    pub max_buy_sell_tax_pct: Option<f64>,
+    #[serde(default)]
+    pub reject_wash_trading: bool,
+    #[serde(default)]
+    pub reject_honeypot: bool,
+    #[serde(default)]
+    pub require_has_social: bool,
+    #[serde(default)]
+    pub max_created_age: String,
+    #[serde(default)]
+    pub min_smart_degen_count: i64,
+}
+
+fn default_interval() -> String {
+    "1h".into()
+}
+fn default_platforms() -> String {
+    "Pump.fun".into()
+}
+fn default_true() -> bool {
+    true
+}
+fn default_migration_exchanges() -> String {
+    "pump_amm".into()
+}
+fn default_order_by() -> String {
+    "volume".into()
 }
 
 impl Default for AutofeedConfig {
@@ -131,6 +189,31 @@ impl Default for AutofeedConfig {
             pulse_direct_pool_min_age_hours: 6.0,
             feed_retry_seconds: 180.0,
             migration_discovery_enabled: true,
+            interval: default_interval(),
+            platforms: default_platforms(),
+            require_migration_exchange: true,
+            migration_exchanges: default_migration_exchanges(),
+            spike_ratio_max: 3.0,
+            order_by: default_order_by(),
+            live_min_volume_usd: 1_000.0,
+            live_min_swaps: 75,
+            max_top10_holder_rate: None,
+            max_rug_ratio: None,
+            max_bundler_rate: None,
+            max_insider_rate: None,
+            max_rat_trader_rate: None,
+            max_entrapment_ratio: None,
+            max_bot_degen_rate: None,
+            max_dev_team_hold_rate: None,
+            max_top70_sniper_hold_rate: None,
+            max_twitter_create_token_count: None,
+            reject_cto_flag: false,
+            max_buy_sell_tax_pct: None,
+            reject_wash_trading: true,
+            reject_honeypot: true,
+            require_has_social: false,
+            max_created_age: String::new(),
+            min_smart_degen_count: 0,
         }
     }
 }

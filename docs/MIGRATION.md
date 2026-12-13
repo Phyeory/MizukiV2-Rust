@@ -29,6 +29,7 @@ golden fixture in `tests/fixtures/` was generated from it by
 | `candle_aggregator.py` | `domain::aggregate` |
 | `organic_screen.py`, `market_quality.py`, `tape_integrity.py` | `screen` |
 | `autofeed.py` | `feed` |
+| `newpairs.py`, `newpairs_store.py` | `feed::newpairs`, `store::newpairs`, `app::newpairs_session` |
 | `holder_flow.py` (dev-sell exit) | `sources::devflow` (chain-derived, dev wallet only) |
 | `live_trader.py`, `live_session_logger.py`, `signal_capture.py` | `live` (book, exec, journal, fleet, settings) |
 | `main.py` | `app` |
@@ -36,13 +37,10 @@ golden fixture in `tests/fixtures/` was generated from it by
 
 ## Dropped, and why
 
-- **V3, V4 and V6 engines.** These were non-default research archetypes
-  (newborn dump-bottom, etc.) that no production path used. V2 is the
-  default and V1 is kept for comparison.
-- **New Pairs** (`newpairs.py`, `newpairs_store.py`, every
-  `/api/newpairs/*` and `/ws/newpairs/*` route, the dashboard tab). It was
-  a discovery-only recorder of newborn tokens outside the trading
-  pipeline. `/ws/newpairs` now accepts and then closes with 4004.
+- **New Pairs dashboard tab.** The backend subsystem is restored
+  (`feed::newpairs`, `store::newpairs`, `/api/newpairs/*`,
+  `/ws/newpairs/feed`, `/ws/newpairs/{mint}`); the Vite frontend has no
+  New Pairs tab yet.
 - **All GMGN code**: the holder-flow poller and shared monitor, GMGN
   trending discovery, the GMGN holder source and its config fields. The
   autofeed already used GeckoTerminal/PumpPortal pulse discovery. Holder
@@ -58,10 +56,10 @@ golden fixture in `tests/fixtures/` was generated from it by
   `report_figs/`, `best_params.json`.
 - **Process-pool plumbing** (`process_watchdog.py`, worker chunking).
   Batches use rayon threads.
-- **Unused or broken clients** `PumpFunRPCClient` and `PumpFunPollClient`,
-  and `NewPairsStream`.
-- **`engine_ticks.jsonl`**, the per-tick debug journal. Nothing read it;
-  heartbeats remain.
+- **Unused or broken clients** `PumpFunRPCClient` and `PumpFunPollClient`
+  (`NewPairsStream` is restored as `sources::pumpportal::new_tokens`).
+- **`engine_ticks.jsonl`** is restored (`Engine::debug_tick` → live
+  journal side file), matching the old per-tick debug rows.
 - **Browser-side trading leftovers**: Jupiter constants, Phantom
   detection, and the client-side swap path. All signing happens in the
   backend.
@@ -134,15 +132,22 @@ with system `python3` on a subset. Parity is established per fixture.
 
 ## Known divergences
 
-1. **Entry anchor with `entry_delay = 0` in latency mode.** Python filled
-   at the candle open (the iter101 "phantom anchor"). Rust fills at the
-   signal state's close, which is what the live trader does. The golden
-   fixtures do not cover this configuration.
-2. **Non-deferred exits in latency mode** (loss book,
-   `recording_ended`). Python filled at the legacy mid-bar fraction (0.505
-   of the bar for the default costs); Rust fills at the signal state's
-   close, as live does. The deferred-fixture test recognises the legacy
-   price and accepts it. Armed (deferred) exits match exactly.
+1. **Entry anchor with `entry_delay = 0` in latency mode — FIXED.**
+   `simulate::ExecMode::Latency` now reproduces the old phantom anchor
+   (the signal candle's OPEN) and the legacy mid-bar fraction for
+   non-deferred exits, including `recording_ended`. `Instant` remains the
+   live-mirror mode for paper/live paths. `exec_model="legacy"` (n+1
+   queue) is ported (`--exec-model legacy` on the backtest bin,
+   `exec_model` on the HTTP routes).
+2. **Non-deferred exits in latency mode — FIXED** (see 1). The
+   deferred-fixture test now compares exact prices with no legacy-price
+   allowance (the allowance remains as a no-op for old fixtures).
+
+   Golden fixtures were regenerated against current Python: the frozen
+   traces carried one-state KDE knife-edge flips (numba FMA variance);
+   trades were identical except percoin rec31, where fresh Python agrees
+   with Rust (15 trades). V3/V4/V6 engines are restored (`engines::create`
+   versions 3/4/6, `crates/engine-v3|v4|v6`, `tools/golden/gen_v346.py`).
 3. **Live re-entry after a same-candle exit.** The backtester can exit
    and re-enter on the same candle. Live has to wait for the sell to
    settle, so the re-entry lands later; on `rec265_percoin` the entry
@@ -157,10 +162,30 @@ with system `python3` on a subset. Parity is established per fixture.
    which stalled the sells. Rust clears it.
 6. **BUY pending expiry.** It was documented in Python but never
    implemented, and it is not ported.
-7. **`signals.jsonl`** stores the engine snapshot under `engine_state`
-   instead of separate per-gate fields.
+7. **`signals.jsonl` — FIXED (top-level).** Records carry `fields`,
+   `coefficients`, and `engine_state` via `Engine::signal_capture`
+   (V1/V2/V3/V4/V6).  Deep shape is NOT yet identical: Python's
+   `collect_coefficients` namespace (`cfg.*` duplicates, `_v2_*` mirrors,
+   plain-attribute list, 10dp rounding) and the full `engine_state`
+   surface (35+ keys incl. counters/flags) are only approximated by the
+   Rust subsets; V2 AOE fields and V1/V3/V4/V6 generic-ladder fields have
+   known gaps.  See the live-path audit findings (tracked for fix).
 8. **Kept for parity:** the organic screen appends the dev-hold reason
    twice, as Python did, so stored verdicts compare equal.
+9. **`np.cov` bit-exactness (per-coin `kappa_mu`).** Python's estimator
+   uses `np.cov`, whose numerator is an Accelerate `dgemm` K-reduction.
+   No portable summation order reproduces Apple's microkernel schedule
+   bit-for-bit (tested: sequential, FMA-sequential, pairwise, blocked
+   lanes, split-K, correctly-rounded — all miss on some sizes).  Rust
+   `domain::numeric::cov` uses the pairwise sum of products, the closest
+   simple reduction (~3 ulp mean vs dgemm; left fold was ~11 ulp).
+   Effect on the original corpus (3567 recordings, V2 instant):
+   1553 recordings differ only inside `calibration_updates` log
+   `kappa_mu` values (~1e-15 relative, comparator noise floor); 9
+   recordings flip a downstream knife-edge decision through per-coin
+   recalibration.  Reproducing bit-exactness would require linking the
+   same Accelerate dgemm.  Accepted, documented deviation — the only
+   known one in the backtest path.
 
 ## Re-baselining results
 

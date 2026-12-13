@@ -11,6 +11,7 @@ mod backtests;
 pub mod basis;
 mod conn;
 mod feed;
+pub mod newpairs;
 mod paths;
 mod recordings;
 
@@ -19,6 +20,7 @@ pub use feed::{
     FeedDb, FeedEvent, OUTCOME_WINDOW_S, Outcome, PROFILE_TTL_S, Profile, ScreenReject, compute_tape_outcome,
 };
 pub use paths::{DataPaths, RecordingsCorpus};
+pub use newpairs::{BirthMeta, NewPairRecording, NewPairsDb};
 pub use recordings::{CalibrationCacheEntry, Recording, RecordingsDb};
 
 #[derive(Debug, thiserror::Error)]

@@ -175,4 +175,21 @@ pub trait Engine: Send {
     fn holder_flow_exit(&self, _now: i64) -> Option<String> {
         None
     }
+    /// Signal-time capture payload (old `signal_capture`): decision fields,
+    /// coefficients and latent state at the signal instant.  Read-only;
+    /// engines without a rich surface return empty objects.
+    fn signal_capture(
+        &self,
+        _signal: &str,
+        _price: f64,
+    ) -> (serde_json::Value, serde_json::Value, serde_json::Value) {
+        (serde_json::json!({}), serde_json::json!({}), serde_json::json!({}))
+    }
+    /// Per-tick debug row while in position (old `_v2_debug_tick_log`):
+    /// `[t, o, h, l, c, entry, peak, k_up, k_down, P_up, P_down, P_zero,
+    /// direction, E_star, tau, exit_reason, no_long_streak]`, rounded as
+    /// Python rounds them.  `None` when flat or unsupported.
+    fn debug_tick(&self) -> Option<Vec<serde_json::Value>> {
+        None
+    }
 }

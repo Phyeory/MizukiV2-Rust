@@ -11,7 +11,7 @@ use anyhow::{Context as _, bail};
 use backtest::run::{Context, Options, Persist, Window, run_batch, select};
 use backtest::{aggregate, results};
 use clap::Parser;
-use simulate::Costs;
+use simulate::{Costs, ExecMode};
 use store::{DataPaths, RecordingsCorpus};
 
 #[derive(Parser, Debug)]
@@ -45,6 +45,9 @@ struct Args {
     /// Defer every exit fill to t_signal + N s on the recorded path.
     #[arg(long, default_value_t = 0.0)]
     exit_latency_seconds: f64,
+    /// Execution model: instant (default), latency, or legacy (n+1 mid-bar).
+    #[arg(long, default_value = "instant")]
+    exec_model: String,
     /// Shift simulated BUY fills +N% (premium sensitivity).
     #[arg(long, default_value_t = 0.0)]
     exec_offset_pct_buy: f64,
@@ -100,6 +103,12 @@ fn main() -> anyhow::Result<()> {
         },
         entry_latency_seconds: a.entry_latency_seconds,
         exit_latency_seconds: a.exit_latency_seconds,
+        exec_mode: match a.exec_model.as_str() {
+            "legacy" => ExecMode::Legacy,
+            "latency" => ExecMode::Latency,
+            "instant" => ExecMode::Instant,
+            other => bail!("unknown exec_model {other:?} (expected instant, latency or legacy)"),
+        },
         batch_id: Some(batch_id.clone()),
         persist: if a.no_persist { Persist::Nothing } else { Persist::Summary },
         ..Options::default()

@@ -516,6 +516,7 @@ mod tests {
             creator: format!("dev{i}"),
             mint_authority: Value::Null,
             freeze_authority: Value::Null,
+            authorities_present: true,
         };
         Ready { mint, pair, rug, gecko: json!({}), pool_owners: vec![], pumpfun_origin: Some(true) }
     }

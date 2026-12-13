@@ -468,6 +468,46 @@ impl Engine for V1Engine {
         self.cfg.warmup.max(0.0) as u64
     }
 
+    fn signal_capture(
+        &self,
+        signal: &str,
+        price: f64,
+    ) -> (serde_json::Value, serde_json::Value, serde_json::Value) {
+        use serde_json::{Value, json};
+        let r10 = |v: f64| -> f64 { (v * 1e10).round() / 1e10 };
+        let field = |live: Value, threshold: Value, cmp: &str, passed: Value| {
+            json!({"live_value": live, "threshold": threshold, "comparison": cmp, "passed": passed})
+        };
+        let cfg = &self.cfg;
+        let c = price;
+        let mut fields = serde_json::Map::new();
+        if signal == "buy" {
+            let w = cfg.warmup;
+            let floor = if w > 0.0 { if w <= 100.0 { (w * 4.0) as i64 } else { w as i64 } } else { 400 };
+            fields.insert("bar_count".into(), field(json!(self.bar_count), json!(floor.max(400)), ">", json!(null)));
+            fields.insert("trend_confidence".into(), field(json!(r10(self.trend_confidence)), json!(r10(cfg.entry_confidence_high)), ">=", json!(null)));
+            fields.insert("ema_macro_gate_price_vs_ema_macro".into(), field(json!(r10(c)), json!(r10(self.ema_macro.unwrap_or(0.0))), ">=", json!(null)));
+            fields.insert("signal_strength_vs_S_strong".into(), field(json!(r10(self.signal_strength)), json!(r10(cfg.signal_strong)), "<=", json!("blow_off_guard")));
+            fields.insert("signal_strength_vs_S_strong_x1.2".into(), field(json!(r10(self.signal_strength)), json!(r10(cfg.signal_strong * 1.2)), ">=", json!(null)));
+        } else {
+            fields.insert("exit_trigger_price".into(), field(json!(r10(c)), json!(null), "", json!(null)));
+            fields.insert("exit_regime".into(), field(json!(self.regime.as_str()), json!(null), "", json!(null)));
+        }
+        let state = json!({
+            "m_hat": r10(self.m_hat), "p_hat": r10(self.p_hat),
+            "trend_confidence": r10(self.trend_confidence),
+            "ema_fast_val": r10(self.ema_fast.unwrap_or(0.0)),
+            "ema_slow_val": r10(self.ema_slow.unwrap_or(0.0)),
+            "ema_macro_val": r10(self.ema_macro.unwrap_or(0.0)),
+            "atr_val": r10(self.atr_val()),
+            "bar_count": self.bar_count,
+            "trend_bar_count": self.trend_bar_count,
+            "exhaustion_bar_count": self.exhaustion_bar_count,
+            "reversal_bar_count": self.reversal_bar_count,
+        });
+        (Value::Object(fields), cfg.to_json(), state)
+    }
+
     fn version(&self) -> u8 {
         1
     }

@@ -250,6 +250,44 @@ pub fn to_overrides(stats: &Stats, use_tau_vr: bool, tau_scale: f64) -> Override
     out
 }
 
+/// Forward-60s run-up window for the harvest-geometry estimator.
+pub const GEOM_RUNUP_WINDOW_S: usize = 60;
+/// Minimum run-up samples for a geometry estimate.
+pub const GEOM_MIN_CANDLES: usize = 120;
+
+/// Harvest-geometry estimate (old `estimate_geometry_from_candles`):
+/// median forward-60s max-up from each close, in percent.  Returns
+/// `(arm_pct, runup_q50_pct)` or `None` on thin/degenerate tapes.
+pub fn estimate_geometry(closes: &[f64], highs: &[f64], arm_scale: f64, arm_min: f64, arm_max: f64) -> Option<(f64, f64)> {
+    let n = closes.len();
+    let k = GEOM_RUNUP_WINDOW_S;
+    if n < GEOM_MIN_CANDLES + k || highs.len() != n {
+        return None;
+    }
+    if closes.iter().chain(highs.iter()).any(|v| !v.is_finite() || *v <= 0.0) {
+        return None;
+    }
+    let mut runup: Vec<f64> = Vec::with_capacity(n - k);
+    for i in 0..(n - k) {
+        let mut fmax = f64::NEG_INFINITY;
+        for &hv in &highs[i + 1..=i + k] {
+            fmax = fmax.max(hv);
+        }
+        let r = fmax / closes[i] - 1.0;
+        if r.is_finite() {
+            runup.push(r);
+        }
+    }
+    if runup.len() < GEOM_MIN_CANDLES {
+        return None;
+    }
+    let q50 = numeric::median(&runup) * 100.0;
+    if !q50.is_finite() || q50 <= 0.0 {
+        return None;
+    }
+    Some((clip(arm_scale * q50, arm_min, arm_max), q50))
+}
+
 /// Per-coin online estimate from the session's own completed candles.
 pub fn estimate_session(tape: &Tape, duration_s: f64, use_tau_vr: bool, tau_scale: f64) -> Overrides {
     if tape.len() < MIN_SESSION_CANDLES {

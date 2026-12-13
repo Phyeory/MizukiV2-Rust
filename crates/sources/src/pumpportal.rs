@@ -266,6 +266,93 @@ fn on_message(st: &mut HubState, text: &str, me: &mpsc::UnboundedSender<Cmd>) {
     }
 }
 
+/// A newborn token creation (`subscribeNewToken`), normalised fields.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct NewToken {
+    pub mint: String,
+    pub name: String,
+    pub symbol: String,
+    pub twitter: String,
+    pub telegram: String,
+    pub website: String,
+    pub uri: String,
+    pub sol_amount: f64,
+    pub initial_buy: f64,
+    pub market_cap_sol: f64,
+    pub v_sol_in_bonding_curve: f64,
+    pub v_tokens_in_bonding_curve: f64,
+    pub creator: String,
+    pub bonding_curve_key: String,
+    pub timestamp: f64,
+}
+
+/// Normalise a raw `subscribeNewToken` message (old `NewPairsStream` shapes).
+pub fn normalise_new_token(msg: &Value) -> Option<NewToken> {
+    let mint = s(&msg["mint"]);
+    if mint.is_empty() {
+        return None;
+    }
+    let ts_raw = f(msg.get("timestamp").unwrap_or(&msg["blockTime"]));
+    let ts = if ts_raw > 0.0 {
+        if ts_raw > 1e12 { ts_raw / 1000.0 } else { ts_raw }
+    } else {
+        now()
+    };
+    Some(NewToken {
+        mint,
+        name: s(&msg["name"]),
+        symbol: s(&msg["symbol"]),
+        twitter: s(&msg["twitter"]),
+        telegram: s(&msg["telegram"]),
+        website: s(&msg["website"]),
+        uri: s(&msg["uri"]),
+        sol_amount: f(&msg["solAmount"]),
+        initial_buy: f(&msg["initialBuy"]),
+        market_cap_sol: f(&msg["marketCapSol"]),
+        v_sol_in_bonding_curve: f(&msg["vSolInBondingCurve"]),
+        v_tokens_in_bonding_curve: f(&msg["vTokensInBondingCurve"]),
+        creator: {
+            let trader = s(&msg["traderPublicKey"]);
+            if trader.is_empty() { s(&msg["creator"]) } else { trader }
+        },
+        bonding_curve_key: s(&msg["bondingCurveKey"]),
+        timestamp: ts,
+    })
+}
+
+/// Every new-token birth, on its own connection (reconnects forever;
+/// ends when the receiver is dropped).
+pub fn new_tokens() -> mpsc::Receiver<NewToken> {
+    let (tx, rx) = mpsc::channel(256);
+    tokio::spawn(async move {
+        let mut backoff = 1.0f64;
+        while !tx.is_closed() {
+            if let Ok((ws, _)) = tokio_tungstenite::connect_async(WS_URL).await {
+                backoff = 1.0;
+                tracing::info!("[NewPairsStream] connected — subscribed to new token events");
+                let (mut sink, mut stream) = ws.split();
+                let sub = Message::Text(json!({"method": "subscribeNewToken"}).to_string().into());
+                if sink.send(sub).await.is_ok() {
+                    while let Some(Ok(m)) = stream.next().await {
+                        let Message::Text(t) = m else { continue };
+                        let Ok(v) = serde_json::from_str::<Value>(&t) else { continue };
+                        if !v.is_object() || v.get("mint").is_none() {
+                            continue;
+                        }
+                        let Some(ev) = normalise_new_token(&v) else { continue };
+                        if tx.send(ev).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+            tokio::time::sleep(Duration::from_secs_f64(backoff)).await;
+            backoff = (backoff * 2.0).min(30.0);
+        }
+    });
+    rx
+}
+
 /// A curve graduation seen on the migration channel.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Migration {

@@ -37,7 +37,7 @@ pub struct Core {
     potential: MarketPotential,
     has_landscape: bool,
     mu_prev: f64,
-    mu_dot: f64,
+    pub mu_dot: f64,
     bar_count: u64,
     mu_dot_post_ema: f64,
     decay_window: VecDeque<bool>,

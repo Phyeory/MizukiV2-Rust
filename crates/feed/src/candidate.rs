@@ -28,11 +28,44 @@ pub struct Candidate {
     pub swaps_5m: i64,
     pub price_change_1h: f64,
     pub price_change_5m: f64,
+    pub price_change_1m: f64,
+    pub top10_pct: f64,
+    pub rug_ratio: f64,
+    pub bundler_rate: f64,
+    pub insider_rate: f64,
+    pub rat_trader_rate: f64,
+    pub entrapment_ratio: f64,
+    pub bot_degen_rate: f64,
+    #[serde(default)]
+    pub is_wash_trading: bool,
+    #[serde(default)]
+    pub is_honeypot: bool,
+    pub sniper_count: i64,
+    pub top70_sniper_hold_rate: f64,
+    pub dev_team_hold_rate: f64,
+    #[serde(default)]
+    pub cto_flag: bool,
+    pub twitter_create_token_count: i64,
+    pub twitter_del_post_token_count: i64,
+    pub twitter_rename_count: i64,
+    pub dup_count: i64,
+    pub buy_tax: f64,
+    pub sell_tax: f64,
+    #[serde(default)]
+    pub is_open_source: Option<bool>,
+    pub history_highest_market_cap: f64,
     pub renounced_mint: bool,
     pub renounced_freeze: bool,
+    pub smart_degen_count: i64,
+    pub renowned_count: i64,
+    pub creator_token_status: String,
+    pub launchpad_platform: String,
     pub exchange: String,
     pub creation_timestamp: f64,
     pub open_timestamp: f64,
+    pub twitter: String,
+    pub telegram: String,
+    pub website: String,
     /// Dev wallet (holder forensics / blacklist).
     pub creator: String,
     /// The mint's pool addresses (kept out of the holder table).
@@ -58,6 +91,12 @@ pub struct RugFacts {
     pub creator: String,
     pub mint_authority: Value,
     pub freeze_authority: Value,
+    /// Both authority keys were present in the RugCheck report.  Python
+    /// treats a missing key as a shape failure (`shape_missing:authorities`)
+    /// and never as "renounced"; serde's missing-key `Value::Null` would
+    /// otherwise be indistinguishable from an explicit `null` (revoked).
+    #[serde(default)]
+    pub authorities_present: bool,
 }
 
 impl RugFacts {
@@ -67,7 +106,14 @@ impl RugFacts {
             creator: s(&r["creator"]),
             mint_authority: r["mintAuthority"].clone(),
             freeze_authority: r["freezeAuthority"].clone(),
+            authorities_present: r.get("mintAuthority").is_some() && r.get("freezeAuthority").is_some(),
         }
+    }
+
+    /// Facts built without a report (tests): authorities count as present
+    /// only when explicitly set by the caller.
+    pub fn manual(total_holders: i64, creator: &str, mint_authority: Value, freeze_authority: Value) -> RugFacts {
+        RugFacts { total_holders, creator: creator.to_string(), mint_authority, freeze_authority, authorities_present: true }
     }
 }
 
@@ -285,6 +331,13 @@ pub fn to_candidate(raw: &Ready, cf: &AutofeedConfig, eff: &Gates, now: f64) -> 
     if cf.min_holders > 0 && holders > 0 && holders < cf.min_holders {
         return reject("min_holders");
     }
+    // Renounced authorities: RugCheck returns the chain truth (null =
+    // revoked).  Missing keys = shape failure, never a silent pass.
+    // (`authorities_present` is true for facts built from an actual
+    // report; default-constructed test facts carry it as set.)
+    if !raw.rug.authorities_present {
+        return reject("shape_missing:authorities");
+    }
     let (mint_auth, freeze_auth) = (truthy(&raw.rug.mint_authority), truthy(&raw.rug.freeze_authority));
     if cf.require_renounced_mint && mint_auth {
         return reject("not_renounced_mint");
@@ -307,11 +360,40 @@ pub fn to_candidate(raw: &Ready, cf: &AutofeedConfig, eff: &Gates, now: f64) -> 
         swaps_5m: p.swaps_5m,
         price_change_1h: p.chg_1h,
         price_change_5m: p.chg_5m,
+        price_change_1m: 0.0,
+        top10_pct: 0.0,
+        rug_ratio: 0.0,
+        bundler_rate: 0.0,
+        insider_rate: 0.0,
+        rat_trader_rate: 0.0,
+        entrapment_ratio: 0.0,
+        bot_degen_rate: 0.0,
+        is_wash_trading: false,
+        is_honeypot: false,
+        sniper_count: 0,
+        top70_sniper_hold_rate: 0.0,
+        dev_team_hold_rate: 0.0,
+        cto_flag: false,
+        twitter_create_token_count: 0,
+        twitter_del_post_token_count: 0,
+        twitter_rename_count: 0,
+        dup_count: 0,
+        buy_tax: 0.0,
+        sell_tax: 0.0,
+        is_open_source: None,
+        history_highest_market_cap: 0.0,
         renounced_mint: !mint_auth,
         renounced_freeze: !freeze_auth,
+        smart_degen_count: 0,
+        renowned_count: 0,
+        creator_token_status: String::new(),
+        launchpad_platform: String::new(),
         exchange: "pump_amm".into(),
         creation_timestamp: p.created_at,
         open_timestamp: p.created_at,
+        twitter: String::new(),
+        telegram: String::new(),
+        website: String::new(),
         creator: raw.rug.creator.clone(),
         pool_owners: raw.pool_owners.clone(),
         reason: format!("pulse_{}", if dex.is_empty() { "pumpswap" } else { &dex }),
@@ -359,6 +441,7 @@ mod tests {
             creator: "dev".into(),
             mint_authority: Value::Null,
             freeze_authority: Value::Null,
+            authorities_present: true,
         };
         let ready = Ready {
             mint: String::new(),

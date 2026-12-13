@@ -1,0 +1,16 @@
+[package]
+name = "engine-v3"
+description = "V3 engine: newborn dump-bottom recovery (V2 core + lifecycle machine, mcap band, strict exits)."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+domain.workspace = true
+engine-v2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

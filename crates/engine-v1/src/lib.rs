@@ -6,7 +6,7 @@ pub mod config;
 mod engine;
 mod exits;
 mod gate;
-mod kalman;
+pub mod kalman;
 mod profile;
 mod regime;
 

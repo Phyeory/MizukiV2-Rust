@@ -216,6 +216,14 @@ impl RecordingsDb {
                 })
                 .optional()?;
             if let Some((mint, started_at)) = rec {
+                // Single-sidecar semantics (Python parity): the resolution
+                // row is read ONLY from the active price DB
+                // (`PRICE_DB_PATH` = $PUMPCHART_PRICE_DB or the unseen
+                // corpus file) for BOTH corpora.  Python resolves over the
+                // network (DexScreener + RPC) and stores into that same
+                // file when the row is missing; this loader never fetches,
+                // so a missing/zero row there means "no correction" —
+                // never a second file.
                 let pool = basis::load_resolution(&self.sidecar, &mint);
                 basis::correct_candles(&mut candles, started_at, pool.as_ref());
             }

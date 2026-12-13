@@ -146,13 +146,22 @@ pub fn evaluate_trades(trades: &[Swap], cfg: &QualityConfig, mint: &str) -> Qual
 }
 
 /// Lexicographically first signer (the taker of a normal PumpSwap swap).
+/// Mirrors Python `_signer` exactly: object-form keys contribute their
+/// `pubkey` only when `signer` is true, but a BARE STRING key counts as a
+/// signer unconditionally (legacy-format transactions).  The asymmetry is
+/// a Python quirk replicated for parity — bare-string account keys from
+/// legacy txs are all "signers" in the oracle, so the lexicographic min
+/// over the whole key list is what Python returns for those payloads.
 fn signer(tx: &Value) -> String {
     let mut signers: Vec<&str> = tx["transaction"]["message"]["accountKeys"]
         .as_array()
         .map(|keys| {
             keys.iter()
-                .filter(|k| k["signer"] == true)
-                .filter_map(|k| k["pubkey"].as_str())
+                .filter_map(|k| match k {
+                    Value::Object(_) => (k["signer"] == true).then(|| k["pubkey"].as_str()).flatten(),
+                    Value::String(s) => Some(s.as_str()),
+                    _ => None,
+                })
                 .filter(|s| !s.is_empty())
                 .collect()
         })
@@ -167,10 +176,26 @@ fn now() -> f64 {
 
 /// Read the newest in-window pool swaps and judge them.  Nothing is
 /// persisted (the full calibration walk still runs at session creation).
+///
+/// Python wraps the whole body in try/except → `unavailable/probe_unavailable`
+/// on ANY failure.  Rust surfaces are infallible (`Value` indexing, empty
+/// scans), so the only equivalent failure channel is a panic; poison the
+/// future into `tokio::task::JoinError` and map it the same way rather
+/// than letting the caller observe a wedged probe.  (Callers already
+/// timeout-guard at 30 s; a panic there still lands fail-closed.)
 pub async fn probe(mint: &str, cfg: &QualityConfig) -> QualityVerdict {
     if !cfg.enabled {
         return QualityVerdict { verdict: "pass".into(), source: "disabled".into(), ..QualityVerdict::new(mint) };
     }
+    match tokio::spawn(probe_inner(mint.to_string(), cfg.clone())).await {
+        Ok(v) => v,
+        Err(_) => QualityVerdict::unavailable(mint, "probe_unavailable"),
+    }
+}
+
+async fn probe_inner(mint: String, cfg: QualityConfig) -> QualityVerdict {
+    let mint = &mint;
+    let cfg = &cfg;
     let pairs = dexscreener::pairs_by_mints(&[mint.to_string()]).await.remove(mint).unwrap_or_default();
     let pumps: Vec<&Value> =
         pairs.iter().filter(|p| p["dexId"] == "pumpswap" && !s(&p["pairAddress"]).is_empty()).collect();

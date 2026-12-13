@@ -173,8 +173,50 @@ impl LiveSession {
         let _ = rx.wait_for(Option::is_some).await;
     }
 
-    /// Run until stopped or the feed ends, then tear down.
+    /// Run until stopped or the feed ends, then tear down.  Mirrors the
+    /// old runner's try/except/finally: a panic in the body still runs
+    /// teardown (bounded by the caller's join), marked `runner_error`.
     pub async fn run(self: Arc<Self>, app: Arc<AppState>) {
+        let me = Arc::clone(&self);
+        let app2 = Arc::clone(&app);
+        let spawned = tokio::spawn(async move { me.run_inner(app2).await });
+        match spawned.await {
+            Ok(()) => {}
+            Err(e) if e.is_panic() => {
+                tracing::error!(mint = %self.mint[..self.mint.len().min(8)], "session runner panicked — tearing down");
+                if !self.is_cancelled() {
+                    self.stop("runner_error");
+                }
+                self.teardown(&app).await;
+            }
+            Err(_) => {
+                if !self.is_cancelled() {
+                    self.stop("server_shutdown");
+                }
+                self.teardown(&app).await;
+            }
+        }
+    }
+
+    async fn teardown(self: &Arc<Self>, app: &AppState) {
+        let reason = self.stop_reason();
+        let reason = if reason.is_empty() { "session_ended".to_string() } else { reason };
+        futures_util::future::join_all(self.traders.iter().map(|t| t.cleanup(&reason))).await;
+        let _ = app.recordings.stop(self.rec_id);
+        lock(&app.live_recording_ids).remove(&self.rec_id);
+        self.broadcast(&json!({"type": "session_ended", "reason": reason}));
+        lock(&app.completed).push(json!({
+            "mint": self.mint, "token_name": self.token_name, "token_symbol": self.token_symbol,
+            "stats": self.fleet_stats(), "rec_id": self.rec_id, "ended_at": now(),
+        }));
+        let mut sessions = lock(&app.sessions);
+        if sessions.get(&self.mint).is_some_and(|s| Arc::ptr_eq(s, &self)) {
+            sessions.remove(&self.mint);
+        }
+        tracing::info!(mint = %self.mint, %reason, "[LIVE] session ended");
+    }
+
+    async fn run_inner(self: Arc<Self>, app: Arc<AppState>) {
         tracing::info!(mint = %self.mint, tf = %self.timeframe, engines = ?self.engine_versions, "[LIVE] session runner started");
         let (db_tx, db_rx) = mpsc::unbounded_channel::<DbWrite>();
         let writer = tokio::task::spawn_blocking({
@@ -238,23 +280,9 @@ impl LiveSession {
         for h in &aux {
             h.abort();
         }
-        let reason = self.stop_reason();
-        let reason = if reason.is_empty() { "session_ended".to_string() } else { reason };
-        futures_util::future::join_all(self.traders.iter().map(|t| t.cleanup(&reason))).await;
         drop(db_tx);
         let _ = writer.await;
-        let _ = app.recordings.stop(self.rec_id);
-        lock(&app.live_recording_ids).remove(&self.rec_id);
-        self.broadcast(&json!({"type": "session_ended", "reason": reason}));
-        lock(&app.completed).push(json!({
-            "mint": self.mint, "token_name": self.token_name, "token_symbol": self.token_symbol,
-            "stats": self.fleet_stats(), "rec_id": self.rec_id, "ended_at": now(),
-        }));
-        let mut sessions = lock(&app.sessions);
-        if sessions.get(&self.mint).is_some_and(|s| Arc::ptr_eq(s, &self)) {
-            sessions.remove(&self.mint);
-        }
-        tracing::info!(mint = %self.mint, %reason, "[LIVE] session ended");
+        self.teardown(&app).await;
     }
 
     /// Consume one feed; returns whether any print arrived.
@@ -444,24 +472,51 @@ async fn idle_watch(s: Arc<LiveSession>) {
 
 /// Every 60 s (and once after the session stops) score the recorded tape;
 /// a live-kill reason stops the session, and a rug blacklists the mint and
-/// its creator.
+/// its creator.  Mirrors Python `_tape_tripwire`: a scoring failure on a
+/// cancelled session exits quietly, otherwise it logs and keeps looping —
+/// and exactly ONE final verdict pass runs after cancellation so a
+/// collapse in the tape's final 60 s still blacklists the mint.
 pub async fn tape_tripwire(s: Arc<LiveSession>, app: Arc<AppState>) {
     loop {
         tokio::time::sleep(TRIPWIRE_INTERVAL).await;
         let cancelled = s.is_cancelled();
-        let candles = app.recordings.candles(s.rec_id, false).unwrap_or_default();
-        if candles.len() < 20 {
-            if cancelled {
-                return;
+        // Python catches scoring exceptions per iteration; containment here
+        // is by construction (spawned task + JoinError => score error).
+        let scored = tokio::spawn({
+            let recs = app.recordings.clone();
+            let rec_id = s.rec_id;
+            async move {
+                let candles = recs.candles(rec_id, false).unwrap_or_default();
+                if candles.len() < 20 {
+                    return None;
+                }
+                let feats = screen::tape_features(&candles);
+                let reasons = screen::classify(&feats);
+                let mut kill: Vec<&str> =
+                    reasons.iter().copied().filter(|r| screen::LIVE_KILL_REASONS.contains(r)).collect();
+                if !kill.contains(&"rug_pull") && screen::is_rug(&feats) {
+                    kill.push("rug_pull");
+                }
+                Some((feats, reasons, kill))
             }
-            continue;
-        }
-        let feats = screen::tape_features(&candles);
-        let reasons = screen::classify(&feats);
-        let mut kill: Vec<&str> = reasons.iter().copied().filter(|r| screen::LIVE_KILL_REASONS.contains(r)).collect();
-        if !kill.contains(&"rug_pull") && screen::is_rug(&feats) {
-            kill.push("rug_pull");
-        }
+        })
+        .await;
+        let (feats, reasons, kill) = match scored {
+            Ok(Some(t)) => t,
+            Ok(None) => {
+                if cancelled {
+                    return;
+                }
+                continue;
+            }
+            Err(e) => {
+                tracing::debug!(mint = %s.mint, "[Tripwire] score error: {e}");
+                if cancelled {
+                    return;
+                }
+                continue;
+            }
+        };
         if kill.is_empty() {
             if cancelled {
                 return;

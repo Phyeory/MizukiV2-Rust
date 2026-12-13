@@ -15,6 +15,9 @@ use crate::estimate::{self, Tape, clip_bounds};
 #[derive(Debug, Clone, Copy)]
 struct Row {
     t: i64,
+    open: f64,
+    high: f64,
+    low: f64,
     close: f64,
     volume: f64,
     buy: f64,
@@ -30,6 +33,9 @@ pub struct PerCoin {
     window: usize,
     tau_vr: bool,
     tau_scale: f64,
+    /// Current gain-retrace arm threshold (geometry layer may refine it;
+    /// the exit cascade reads it through `ExitContext::gain_arm_pct`).
+    gain_arm_pct: f64,
     tape: VecDeque<Row>,
     last_t: i64,
     completed: usize,
@@ -47,6 +53,7 @@ impl PerCoin {
             window: min_candles.max(cfg.v2_percoin_cal_window.max(0.0) as usize),
             tau_vr: cfg.v2_tau_vr_enable > 0.0,
             tau_scale: cfg.v2_tau_vr_scale,
+            gain_arm_pct: cfg.gain_retrace_arm_pct,
             tape: VecDeque::new(),
             last_t: -1,
             completed: 0,
@@ -59,6 +66,11 @@ impl PerCoin {
         self.log.clone()
     }
 
+    /// Current refined gain-retrace arm threshold.
+    pub fn gain_arm_pct(&self) -> f64 {
+        self.gain_arm_pct
+    }
+
     /// Buffer the state; on a forward candle boundary past the schedule,
     /// recalibrate from completed rows strictly before the current candle.
     pub fn observe(&mut self, t: &Tick, resolved: &ResolvedV2, core: &mut Core) {
@@ -69,6 +81,9 @@ impl PerCoin {
             }
             self.tape.push_back(Row {
                 t: t.time,
+                open: t.open,
+                high: t.high,
+                low: t.low,
                 close: t.close,
                 volume: t.volume,
                 buy: t.buy_volume,
@@ -80,6 +95,8 @@ impl PerCoin {
             }
             self.last_t = t.time;
         } else if let Some(row) = self.tape.back_mut().filter(|_| t.time == self.last_t) {
+            row.high = row.high.max(t.high);
+            row.low = row.low.min(t.low);
             row.close = t.close;
             row.volume = t.volume;
             row.buy = t.buy_volume;
@@ -135,6 +152,31 @@ impl PerCoin {
                 changed += 1;
             }
         }
+        // ── iter90 geometry refinement (same causal window) ─────────────
+        let mut geom_raw = json!({});
+        let mut geom_applied: Map<String, Value> = Map::new();
+        let mut geom_changed = 0;
+        if resolved.geometry_enabled() && n >= self.min_candles.max(20) {
+            let closes: Vec<f64> = rows.iter().map(|r| r.close).collect();
+            let highs: Vec<f64> = rows.iter().map(|r| r.high).collect();
+            let cfg = &resolved.cfg;
+            if let Some((arm, q50)) =
+                estimate::estimate_geometry(&closes, &highs, cfg.v2_harvest_arm_scale, cfg.v2_harvest_arm_min, cfg.v2_harvest_arm_max)
+            {
+                geom_raw = json!({"gain_retrace_arm_pct": arm, "runup_q50_pct": q50});
+                if !resolved.geometry_arm_protected() {
+                    let current = self.gain_arm_pct;
+                    let val = clip(blend * arm + (1.0 - blend) * current, cfg.v2_harvest_arm_min, cfg.v2_harvest_arm_max);
+                    if val.is_finite() && (val - current).abs() > 1e-9 {
+                        self.gain_arm_pct = val;
+                        geom_changed = 1;
+                    }
+                }
+                geom_applied.insert("gain_retrace_arm_pct".into(), json!(self.gain_arm_pct));
+                geom_applied.insert("runup_q50_pct".into(), json!(q50));
+            }
+        }
+
         let applied: Map<String, Value> =
             SDE_KEYS.iter().map(|k| (k.to_string(), json!(core.coefficient(k)))).collect();
         self.log.push(json!({
@@ -150,6 +192,9 @@ impl PerCoin {
             "coeffs": proposed,
             "applied_coeffs": applied,
             "changed": changed,
+            "geometry_estimates": geom_raw,
+            "geometry_applied": Value::Object(geom_applied),
+            "geometry_changed": geom_changed,
         }));
         self.next_t = cutoff as f64 + self.interval;
     }

@@ -323,6 +323,138 @@ async fn command(app: &AppState, session: &Arc<crate::session::LiveSession>, tex
     }
 }
 
+pub async fn newpairs_feed(
+    ws: WebSocketUpgrade,
+    State(app): State<Arc<AppState>>,
+) -> Response {
+    ws.on_upgrade(move |socket| newpairs_feed_socket(socket, app))
+}
+
+async fn newpairs_feed_socket(mut ws: WebSocket, app: Arc<AppState>) {
+    let mut rx = app.newpair_feed_tx.subscribe();
+    let snap = app.newpair_feed.snapshot().await;
+    send(&mut ws, &json!({"type": "newpairs_status", "data": snap})).await;
+    for c in app.newpair_feed.recent(5).await {
+        send(
+            &mut ws,
+            &json!({"type": "newpair_candidate", "candidate": c, "timestamp": crate::newpairs_session::now()}),
+        )
+        .await;
+    }
+    loop {
+        tokio::select! {
+            m = tokio::time::timeout(Duration::from_secs(30), rx.recv()) => match m {
+                Err(_) => if !send(&mut ws, &json!({"type": "ping"})).await { return },
+                Ok(Ok(text)) => if ws.send(Message::Text(text.into())).await.is_err() { return },
+                Ok(Err(broadcast::error::RecvError::Lagged(_))) => {}
+                Ok(Err(broadcast::error::RecvError::Closed)) => return,
+            },
+            m = ws.recv() => match m {
+                Some(Ok(Message::Close(_))) | None | Some(Err(_)) => return,
+                _ => {}
+            },
+        }
+    }
+}
+
+pub async fn newpairs_session(
+    ws: WebSocketUpgrade,
+    Path(mint): Path<String>,
+    Query(q): Params,
+    State(app): State<Arc<AppState>>,
+) -> Response {
+    ws.on_upgrade(move |socket| newpairs_session_socket(socket, app, mint, q))
+}
+
+async fn newpairs_session_socket(
+    mut ws: WebSocket,
+    app: Arc<AppState>,
+    input: String,
+    q: HashMap<String, String>,
+) {
+    let tf = q.get("timeframe").cloned().unwrap_or_else(|| "1s".into());
+    if Timeframe::parse(&tf).is_none() {
+        return close(ws, 4000, "Unknown timeframe").await;
+    }
+    let existing = crate::state::lock(&app.newpair_sessions).get(&input).cloned().filter(|s| !s.is_cancelled());
+    let (session, created) = match existing {
+        Some(s) => (s, false),
+        None => {
+            let (real_mint, info, _src) = crate::create::resolve(&app, &input).await;
+            if !app.newpair_feed.can_spawn(&real_mint).await {
+                return close(ws, 4009, "Session cap reached or mint in cooldown").await;
+            }
+            let cfg = app.newpair_feed.config();
+            let token_name = info.as_ref().and_then(|i| i["name"].as_str()).unwrap_or("").to_string();
+            let token_symbol = info.as_ref().and_then(|i| i["symbol"].as_str()).unwrap_or("").to_string();
+            let (s, created) = crate::newpairs_session::spawn_session(
+                &app,
+                crate::newpairs_session::NewSessionInit {
+                    mint: real_mint.clone(),
+                    token_name,
+                    token_symbol,
+                    timeframe: tf.clone(),
+                    token_info: info,
+                    rec_id: 0,
+                    no_motion_stop_seconds: if cfg.no_motion_stop_seconds > 0.0 {
+                        cfg.no_motion_stop_seconds
+                    } else {
+                        120.0
+                    },
+                    birth_meta: store::BirthMeta::default(),
+                    birth_market_cap_sol: 0.0,
+                },
+            );
+            if created {
+                app.newpair_feed.note_spawned(&real_mint).await;
+            }
+            (s, created)
+        }
+    };
+    if session.rec_id < 0 {
+        return close(ws, 4001, "Failed to create session").await;
+    }
+    let mut rx = session.subscribe();
+    session.viewers.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if session.is_cancelled() {
+        send(&mut ws, &json!({"type": "session_ended", "reason": session.stop_reason()})).await;
+        session.viewers.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        return;
+    }
+    if let Some(i) = &session.token_info {
+        send(&mut ws, &json!({"type": "token_info", "data": i})).await;
+    }
+    send(
+        &mut ws,
+        &json!({
+            "type": "session_info", "real_mint": session.mint, "token_name": session.token_name,
+            "token_symbol": session.token_symbol, "timeframe": session.timeframe,
+            "recording_id": session.rec_id, "no_motion_stop_seconds": session.no_motion_stop_seconds,
+            "created": created,
+        }),
+    )
+    .await;
+    let candles = app.newpairs.candles(session.rec_id).unwrap_or_default();
+    if !candles.is_empty() {
+        send(&mut ws, &json!({"type": "historical", "candles": candles, "strategy": []})).await;
+    }
+    loop {
+        tokio::select! {
+            m = tokio::time::timeout(Duration::from_secs(30), rx.recv()) => match m {
+                Err(_) => if !send(&mut ws, &json!({"type": "ping"})).await { break },
+                Ok(Ok(text)) => if ws.send(Message::Text(text.into())).await.is_err() { break },
+                Ok(Err(broadcast::error::RecvError::Lagged(_))) => {}
+                Ok(Err(broadcast::error::RecvError::Closed)) => break,
+            },
+            m = ws.recv() => match m {
+                Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                _ => {}
+            },
+        }
+    }
+    session.viewers.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+}
+
 async fn autofeed_socket(mut ws: WebSocket, app: Arc<AppState>) {
     let mut rx = app.autofeed_tx.subscribe();
     let snap = app.autofeed.snapshot();

@@ -1,9 +1,9 @@
-//! The HTTP surface (paths preserved from the original server; the
-//! `newpairs` feature was dropped).
+//! The HTTP surface (paths preserved from the original server).
 
 pub mod autofeed;
 pub mod backtests;
 pub mod live;
+pub mod newpairs;
 pub mod recordings;
 
 use std::sync::Arc;
@@ -40,8 +40,11 @@ pub fn router(app: Arc<AppState>) -> Router {
         .merge(backtests::routes())
         .merge(live::routes())
         .merge(autofeed::routes())
+        .merge(newpairs::routes())
         .route("/ws/autofeed", get(ws::autofeed))
         .route("/ws/live/{mint}", get(ws::live))
+        .route("/ws/newpairs/feed", get(ws::newpairs_feed))
+        .route("/ws/newpairs/{mint}", get(ws::newpairs_session))
         .route("/ws/{mint}", get(ws::chart));
     let index = app.frontend.join("index.html");
     let no_cache = SetResponseHeaderLayer::overriding(

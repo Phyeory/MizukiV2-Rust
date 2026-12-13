@@ -43,6 +43,8 @@ pub enum Effect {
     Signal(Value),
     /// `intake_audit.jsonl` record.
     Intake(Value),
+    /// `engine_ticks.jsonl` raw array row (already serialized JSON array).
+    Tick(String),
     Log(tracing::Level, String),
 }
 
@@ -343,6 +345,9 @@ impl Book {
         for s in c.states() {
             self.execute_pending(s.time, [s.open, s.high, s.low, s.close], "state", now);
             let step = self.engine.update(&s);
+            if let Some(row) = self.engine.debug_tick() {
+                self.effects.push(Effect::Tick(serde_json::Value::Array(row).to_string()));
+            }
             self.queue_signal(&step, [s.open, s.high, s.low, s.close], s.time, now);
             if step.signal != Signal::None && first.is_none() {
                 first = Some(step.clone());

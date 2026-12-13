@@ -223,12 +223,49 @@ async fn close_code(url: &str) -> (u16, String) {
 }
 
 #[tokio::test]
+async fn newpairs_status_and_recordings() {
+    let e = env();
+    let (s, v) = call(&e.app, Method::GET, "/api/newpairs/status", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["min_global_fees_sol"], 0.5);
+    assert_eq!(v["clients_connected"], 0);
+    // Config hot-update (enabled stripped, unknown keys ignored).
+    let (s, v) = call(
+        &e.app,
+        Method::POST,
+        "/api/newpairs/config",
+        Some(json!({"min_global_fees_sol": 0.25, "enabled": true, "bogus": 1})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["changed"], json!(["min_global_fees_sol"]));
+    assert!(!e.app.newpair_feed.config().enabled);
+    // Manual session start validation.
+    let (s, _) = call(&e.app, Method::POST, "/api/newpairs/session/start", Some(json!({}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = call(
+        &e.app,
+        Method::POST,
+        "/api/newpairs/session/start",
+        Some(json!({"mint": "So11111111111111111111111111111111111111112", "timeframe": "7q"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, v) = call(&e.app, Method::GET, "/api/newpairs/recordings", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(v.is_array());
+    let (s, _) = call(&e.app, Method::GET, "/api/newpairs/recordings/999999", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn live_socket_refusals_are_close_codes() {
     let e = env();
     let base = serve(&e.app).await;
     // No key: accepted, then closed with 4001.
     assert_eq!(close_code(&format!("{base}/ws/live/MintX?timeframe=1s")).await.0, 4001);
     assert_eq!(close_code(&format!("{base}/ws/live/MintX?timeframe=7q")).await.0, 4000);
+    // The chart wildcard still refuses reserved segments with 4004.
     assert_eq!(close_code(&format!("{base}/ws/newpairs")).await.0, 4004);
     assert_eq!(close_code(&format!("{base}/ws/live/MintX?attach=1")).await.0, 4004);
     // Key + buy size but the cap is full: 1013 with the reason.

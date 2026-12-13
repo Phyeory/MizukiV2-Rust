@@ -41,6 +41,7 @@ pub struct DataPaths {
     pub original_db: PathBuf,
     pub backtest_db: PathBuf,
     pub feed_db: PathBuf,
+    pub newpairs_db: PathBuf,
 }
 
 impl DataPaths {
@@ -52,6 +53,7 @@ impl DataPaths {
             original_db: dir.join("price_data.db"),
             backtest_db: dir.join("backtest_data.db"),
             feed_db: dir.join("feed_data.db"),
+            newpairs_db: dir.join("newpairs_data.db"),
             dir,
         }
     }

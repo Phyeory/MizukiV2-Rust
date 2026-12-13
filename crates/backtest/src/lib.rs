@@ -27,6 +27,11 @@ pub enum BacktestError {
     NotFound(i64),
     #[error("Recording {0} has no candles")]
     NoCandles(i64),
+    /// Python BT raises `AttributeError` here: V1 has no
+    /// `set_holder_flow_events`, so any recording with holder-flow rows
+    /// fails the whole backtest (batch records it as a per-recording error).
+    #[error("'StrategyEngine' object has no attribute 'set_holder_flow_events'")]
+    MissingHolderFlowMethod,
     #[error("results file: {0}")]
     Io(#[from] std::io::Error),
     #[error(transparent)]

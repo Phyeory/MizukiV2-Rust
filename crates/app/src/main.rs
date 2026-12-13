@@ -6,6 +6,7 @@
 //! leaves the backend.
 
 mod create;
+mod newpairs_session;
 mod routes;
 mod session;
 mod state;

@@ -7,7 +7,7 @@ use domain::{HolderFlowEvent, ParamMap};
 use rayon::prelude::*;
 use serde::Serialize;
 use serde_json::{Value, json};
-use simulate::{Action, Costs, ForwardTester, RECORDING_ENDED, SimTrade};
+use simulate::{Action, Costs, ExecMode, ForwardTester, RECORDING_ENDED, SimTrade};
 use store::{BacktestDb, CandleResult, DataPaths, NewBacktest, Recording, RecordingsCorpus, RecordingsDb, StoredTrade};
 
 use crate::results::TradeLog;
@@ -58,6 +58,8 @@ pub struct Options {
     /// Research overlays (> 0 replaces the engine's delay knobs).
     pub entry_latency_seconds: f64,
     pub exit_latency_seconds: f64,
+    /// Execution model: instant (default), latency, or legacy n+1.
+    pub exec_mode: ExecMode,
     pub batch_id: Option<String>,
     pub persist: Persist,
 }
@@ -71,6 +73,7 @@ impl Default for Options {
             holder_flow_latency_seconds: 0.0,
             entry_latency_seconds: 0.0,
             exit_latency_seconds: 0.0,
+            exec_mode: ExecMode::Instant,
             batch_id: None,
             persist: Persist::Summary,
         }
@@ -151,10 +154,30 @@ pub fn run_one(ctx: &Context, recording_id: i64, opts: &Options) -> Result<RunSu
 
     let mut engine = engines::create(opts.version, &params)?;
     if !flow.is_empty() {
+        if opts.version == 1 {
+            return Err(BacktestError::MissingHolderFlowMethod);
+        }
         engine.set_holder_flow(&flow);
     }
-    let mut ft = ForwardTester::new(engine, opts.costs);
+    let mut ft = ForwardTester::with_mode(engine, opts.costs, opts.exec_mode);
     ft.override_latency(opts.entry_latency_seconds, opts.exit_latency_seconds);
+    // Engine-keyed adoption (old backtester): with no explicit latency the
+    // engine's own delay knobs switch the tester into latency mode.
+    if opts.exec_mode != ExecMode::Legacy {
+        if opts.entry_latency_seconds <= 0.0 {
+            let d = ft.engine.execution().entry_delay_seconds;
+            if d > 0.0 {
+                ft.enable_entry_latency(d);
+            }
+        }
+        if opts.exit_latency_seconds <= 0.0 {
+            let p = ft.engine.execution();
+            if p.exit_delay_seconds > 0.0 {
+                ft.enable_exit_latency(p.exit_delay_seconds, p.exit_delay_armed_only);
+            }
+        }
+        ft.adopt_engine_delays();
+    }
     let keep_candles = opts.persist == Persist::Full;
     let mut series = Vec::with_capacity(if keep_candles { candles.len() } else { 0 });
     for c in &candles {

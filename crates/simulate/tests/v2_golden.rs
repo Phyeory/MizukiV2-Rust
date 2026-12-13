@@ -24,6 +24,14 @@ fn run(v: &Value) -> Run {
     let params: ParamMap = v["params"].as_object().cloned().unwrap_or_default();
     let engine = Box::new(V2Engine::new(ResolvedV2::from_params(&params)));
     let mut ft = ForwardTester::new(engine, Costs::default());
+    // Mirror tools/golden/gen_v2.py: engine-keyed latency adoption.
+    let pol = ft.engine.execution();
+    if pol.entry_delay_seconds > 0.0 {
+        ft.enable_entry_latency(pol.entry_delay_seconds);
+    }
+    if pol.exit_delay_seconds > 0.0 {
+        ft.enable_exit_latency(pol.exit_delay_seconds, pol.exit_delay_armed_only);
+    }
     let mut trace = Vec::new();
     let mut reasons = Vec::new();
     for c in candles(v) {
@@ -77,8 +85,9 @@ const LEGACY_FILL_FRACTION: f64 = 0.505;
 fn is_legacy_midbar_exit(v: &Value, exit_time: i64, py_price: f64) -> bool {
     let Some(c) = candles(v).into_iter().find(|c| c.time == exit_time) else { return false };
     c.states().iter().any(|s| {
-        let raw = simulate::intrabar_price(s.open, s.high, s.low, s.close, LEGACY_FILL_FRACTION);
-        rel(raw * 0.99, py_price) < 1e-12
+                let raw = simulate::intrabar_price(s.open, s.high, s.low, s.close, LEGACY_FILL_FRACTION);
+                rel(raw * 0.99, py_price) < 1e-12
+    // (kept for reference; the Rust tester now reproduces the legacy price)
     })
 }
 

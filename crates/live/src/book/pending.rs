@@ -237,6 +237,8 @@ impl Book {
     /// `signals.jsonl`: the engine's full snapshot at the signal instant.
     fn capture_signal(&mut self, signal: &str, reason: &str, t: i64, price: f64) {
         let now = chrono::Utc::now();
+        let (fields, coefficients, engine_state) = self.engine.signal_capture(signal, price);
+        let rounded_price = (price * 1e10).round() / 1e10;
         let rec = json!({
             "ts": now.timestamp_micros() as f64 / 1e6,
             "iso": now.format("%Y-%m-%dT%H:%M:%S%.3f+00:00").to_string(),
@@ -245,8 +247,10 @@ impl Book {
             "engine_version": self.engine.version(),
             "reason": reason,
             "candle_time": t,
-            "price": price,
-            "engine_state": self.engine.snapshot(),
+            "price": rounded_price,
+            "fields": fields,
+            "coefficients": coefficients,
+            "engine_state": engine_state,
         });
         self.effects.push(super::Effect::Signal(rec));
     }

@@ -23,6 +23,9 @@ pub(crate) struct ExitContext<'a> {
     pub no_long_streak: u32,
     pub flow: &'a FlowHistory,
     pub holder_flow: &'a HolderFlowIndex,
+    /// Gain-retrace arm threshold after online geometry refinement
+    /// (old adapter's mutable `_gain_retrace_arm_pct`).
+    pub gain_arm_pct: f64,
 }
 
 type Rule = fn(&ExitContext, &mut Position) -> Option<String>;
@@ -58,11 +61,11 @@ fn take_profit(ctx: &ExitContext, pos: &mut Position) -> Option<String> {
 
 fn gain_retrace(ctx: &ExitContext, pos: &mut Position) -> Option<String> {
     let c = ctx.cfg;
-    if c.gain_retrace_arm_pct <= 0.0 || pos.entry <= 0.0 {
+    if ctx.gain_arm_pct <= 0.0 || pos.entry <= 0.0 {
         return None;
     }
     let peak_gain = pos.peak / pos.entry - 1.0;
-    if peak_gain * 100.0 < c.gain_retrace_arm_pct {
+    if peak_gain * 100.0 < ctx.gain_arm_pct {
         return None;
     }
     let floor_gain = peak_gain * (1.0 - c.gain_retrace_give_frac);

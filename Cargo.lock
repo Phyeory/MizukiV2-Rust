@@ -658,6 +658,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-v3"
+version = "0.1.0"
+dependencies = [
+ "domain",
+ "engine-v2",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-v4"
+version = "0.1.0"
+dependencies = [
+ "domain",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-v6"
+version = "0.1.0"
+dependencies = [
+ "domain",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "engines"
 version = "0.1.0"
 dependencies = [
@@ -665,6 +693,9 @@ dependencies = [
  "domain",
  "engine-v1",
  "engine-v2",
+ "engine-v3",
+ "engine-v4",
+ "engine-v6",
  "flate2",
  "serde_json",
  "thiserror",
@@ -1956,9 +1987,13 @@ dependencies = [
  "domain",
  "engine-v1",
  "engine-v2",
+ "engine-v3",
+ "engine-v4",
+ "engine-v6",
  "flate2",
  "serde",
  "serde_json",
+ "store",
 ]
 
 [[package]]

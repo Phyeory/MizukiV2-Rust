@@ -263,6 +263,14 @@ impl OrganicScreen {
                 *c.reasons.entry(key.to_string()).or_default() += 1;
             }
         });
+        // Python parity (organic_screen._record): the persisted profile
+        // params are `_cache_params()` with NO token age, so `aged` is
+        // always false on disk — aged (>24 h) tokens therefore never hit
+        // the cache (lookup uses the real age).  This is a Python bug
+        // replicated deliberately for strict functional parity; the
+        // verdict's own `params` (real age) still ride the returned value
+        // and the feed_events reject-memory fingerprint.  Always
+        // recompute from the live config, as Python's `_record` does.
         let profile = Profile {
             mint: v.mint.clone(),
             fetched_at: now(),
@@ -272,11 +280,7 @@ impl OrganicScreen {
             reasons: json!(v.reasons),
             metrics: Value::Object(v.metrics.clone()),
             payload: v.payload.clone(),
-            params: if v.params.as_object().is_some_and(|o| !o.is_empty()) {
-                v.params.clone()
-            } else {
-                Self::cache_params(&self.config(), None)
-            },
+            params: Self::cache_params(&self.config(), None),
         };
         if let Err(e) = self.feed.record_profile(&profile) {
             tracing::debug!("[OrganicScreen] profile write failed: {e}");
@@ -315,6 +319,7 @@ impl OrganicScreen {
             "verdict_tally": verdicts,
             "reason_tally": reasons,
             "source_tally": sources,
+            "allow_gmgn_fallback": cfg.allow_gmgn_fallback,
             "feed_store": self.feed.stats(),
         })
     }

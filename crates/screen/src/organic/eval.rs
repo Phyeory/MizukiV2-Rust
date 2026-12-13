@@ -80,6 +80,14 @@ pub struct ScreenConfig {
     pub reject_memory_hours: f64,
     pub max_fetches_per_tick: usize,
     pub fetch_timeout_s: f64,
+    /// Legacy compat (Python default True; fallback unreachable since the
+    /// GMGN retirement — AutoFeed passes no runner).
+    #[serde(default = "default_true")]
+    pub allow_gmgn_fallback: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for ScreenConfig {
@@ -127,6 +135,7 @@ impl Default for ScreenConfig {
             reject_memory_hours: 24.0,
             max_fetches_per_tick: 3,
             fetch_timeout_s: 50.0,
+            allow_gmgn_fallback: true,
         }
     }
 }

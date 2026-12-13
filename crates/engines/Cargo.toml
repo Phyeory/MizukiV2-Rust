@@ -10,6 +10,9 @@ publish.workspace = true
 domain.workspace = true
 engine-v1.workspace = true
 engine-v2.workspace = true
+engine-v3.workspace = true
+engine-v4.workspace = true
+engine-v6.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 
