@@ -61,7 +61,15 @@ pub fn router(app: Arc<AppState>) -> Router {
 
 async fn token_info(Path(mint): Path<String>, State(app): AppState_) -> Response {
     match crate::create::resolve(&app, &mint).await {
-        (_, Some(info), _) => ok(info),
+        (_, Some(mut info), source) => {
+            // Python's /api/token carries the resolved live source
+            // (`_live_source`: solana_rpc | pumpportal | dexscreener);
+            // the dashboard and recorder branch on it.
+            if let Some(obj) = info.as_object_mut() {
+                obj.insert("_live_source".into(), json!(source));
+            }
+            ok(info)
+        }
         _ => err(StatusCode::NOT_FOUND, "not found"),
     }
 }

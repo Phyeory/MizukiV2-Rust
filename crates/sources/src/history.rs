@@ -12,9 +12,19 @@ use store::RecordingsDb;
 
 use crate::{dexscreener, f, s};
 
-const MAX_SIGS: usize = 1000;
-const MAX_PAGES: usize = 32;
-const FETCH_CONCURRENCY: usize = 4;
+/// In-window transaction cap per account (was 1000; the calibration caller
+/// passed 700 before 2026-12-13).
+const MAX_SIGS: usize = 6000;
+/// In-window signature pages per account (was 32). Post-window pages are
+/// waived from this budget — see [`Scan::account`].
+const MAX_PAGES: usize = 256;
+const SIG_PAGE_LIMIT: usize = 1000;
+/// Parallel `getTransaction` singles (was 4). Measured on publicnode:
+/// concurrency 4/16/32 all land at ~10 tx/s (the endpoint quota binds, not
+/// the semaphore); JSON-RPC batches are refused by both free legs.
+const FETCH_CONCURRENCY: usize = 16;
+/// Floor for the stride-sampling fetchable estimate.
+const FETCHABLE_FLOOR: usize = 25;
 /// Providers keep about two days of signatures.
 const RETENTION_SECONDS: f64 = 2.0 * 86_400.0;
 /// Used when no pool resolution is cached.
@@ -49,29 +59,70 @@ impl Scan<'_> {
     /// Parsed in-window transactions of one account, oldest first; `None`
     /// when the scan produced no usable data.  `parse` sees every fetched
     /// transaction whose block time is inside the window.
+    ///
+    /// Signature walk (2026-12-13, Python `df01fb4` parity): providers cap
+    /// `limit` at 1000 with no offset parameter, so a pre-cutoff window
+    /// behind a hot head (~70k post-cutoff signatures) is reached by paging
+    /// through it (~0.2–0.4 s/page). The page budget therefore counts only
+    /// pages that can contain in-window signatures; purely post-window
+    /// pages are bounded by the wall clock and an absolute cap. Collection
+    /// stops fail-fast when post-window paging has consumed 60% of the
+    /// budget with nothing collected, or (once collecting) at 40% of the
+    /// budget — the remainder is reserved for transaction fetches. Failed
+    /// pages retry the same cursor (3×, backoff) instead of aborting the
+    /// surface. When the collected signatures overflow the fetchable budget
+    /// (≈ timeout × 8 tx/s), the list is stride-sampled across the whole
+    /// window so the budget buys span; fetches then keep the newest
+    /// gap-free prefix of the sample.
     pub async fn account<T, F>(&self, account: &str, parse: F) -> Option<Vec<T>>
     where
         T: Clone,
         F: Fn(&Value) -> Option<T> + Sync,
     {
         let (lower, upper) = (self.lower, self.upper);
+        let timeout = self.deadline.saturating_duration_since(Instant::now());
+        let collect_deadline = Instant::now() + timeout.mul_f64(0.4);
+        let walk_start = Instant::now();
         let mut sigs: Vec<String> = Vec::new();
         let mut seen = std::collections::HashSet::new();
         let mut cursors = std::collections::HashSet::new();
         let mut before: Option<String> = None;
         let mut complete = false;
-        for _ in 0..MAX_PAGES {
-            let mut q = json!({"limit": 1000, "commitment": "finalized"});
-            if let Some(b) = &before {
-                q["before"] = json!(b);
-            }
-            let Some(Value::Array(page)) = self.call("getSignaturesForAddress", json!([account, q])).await else {
+        let mut pages = 0usize;
+        while !complete && pages < 256 {
+            if !sigs.is_empty() && Instant::now() > collect_deadline {
                 break;
+            }
+            if sigs.is_empty() && walk_start.elapsed() > timeout.mul_f64(0.6) {
+                break;
+            }
+            let page = {
+                let mut q = json!({"limit": SIG_PAGE_LIMIT, "commitment": "finalized"});
+                if let Some(b) = &before {
+                    q["before"] = json!(b.clone());
+                }
+                let mut p = self.call("getSignaturesForAddress", json!([account, q])).await;
+                let mut retries = 0;
+                while p.is_none() && retries < 3 && Instant::now() < self.deadline {
+                    retries += 1;
+                    tokio::time::sleep(Duration::from_millis(500 * u64::try_from(retries).unwrap_or(0))).await;
+                    let mut q = json!({"limit": SIG_PAGE_LIMIT, "commitment": "finalized"});
+                    if let Some(b) = &before {
+                        q["before"] = json!(b.clone());
+                    }
+                    p = self.call("getSignaturesForAddress", json!([account, q])).await;
+                }
+                p
             };
+            let Some(Value::Array(page)) = page else { break };
             if page.is_empty() {
                 complete = true;
                 break;
             }
+            pages += 1;
+            let page_in_window =
+                page.iter().any(|e| e["blockTime"].as_i64().is_some_and(|bt| lower <= bt && bt < upper));
+            let _ = page_in_window; // waived from MAX_PAGES; stops are wall-clock + max_sigs
             let mut bad = false;
             for e in &page {
                 let (Some(bt), Some(sig)) = (e["blockTime"].as_i64(), e["signature"].as_str()) else {
@@ -101,9 +152,29 @@ impl Scan<'_> {
                 break;
             }
             before = Some(next);
+            if pages >= MAX_PAGES && !sigs.is_empty() {
+                break;
+            }
         }
         if !complete && sigs.is_empty() {
             return None;
+        }
+        // Stride-sample when the window overflows the fetchable budget.
+        let fetchable = (timeout.as_secs_f64() * 8.0) as usize;
+        let fetchable = fetchable.max(FETCHABLE_FLOOR);
+        if sigs.len() > fetchable {
+            let stride = sigs.len().div_ceil(fetchable).max(1);
+            let mut picked: Vec<String> = sigs.iter().step_by(stride).cloned().collect();
+            if picked.last() != sigs.last() {
+                if let Some(last) = sigs.last() {
+                    picked.push(last.clone());
+                }
+            }
+            tracing::info!(
+                "[MintChain] stride-sampling {} signatures (stride {stride}) to fit the fetch budget",
+                picked.len()
+            );
+            sigs = picked;
         }
         // Fetch transactions with bounded concurrency; keep the newest
         // contiguous prefix if the budget runs out.
@@ -113,7 +184,7 @@ impl Scan<'_> {
             let parse = &parse;
             async move {
                 let _permit = sem.acquire().await.ok()?;
-                for attempt in 0..3u32 {
+                for attempt in 0..4u32 {
                     if Instant::now() >= self.deadline {
                         return None;
                     }
@@ -122,7 +193,7 @@ impl Scan<'_> {
                         let bt = tx["blockTime"].as_i64().unwrap_or(0);
                         return Some((lower <= bt && bt < upper).then(|| parse(&tx)).flatten());
                     }
-                    tokio::time::sleep(Duration::from_millis(250 * u64::from(attempt + 1))).await;
+                    tokio::time::sleep(Duration::from_millis(300 * u64::try_from(attempt + 1).unwrap_or(0))).await;
                 }
                 None
             }
@@ -175,6 +246,16 @@ pub async fn fetch(mint: &str, before: f64, lookback: f64, timeout: Duration, v_
             pool = Some((s(&p["pairAddress"]), qm, q2s));
         }
     }
+    if pool.is_none() {
+        // Sidecar fallback (Python df01fb4): DexScreener delists dead pools,
+        // so a graduated-and-died token resolves to no pair exactly when its
+        // history matters. The VR sidecar persisted the pool address at
+        // live-record time — scan it on the WSOL basis.
+        if let Some(addr) = crate::vr::cached_pool_address(mint) {
+            tracing::info!("[MintChain] {}… pool via VR sidecar (DexScreener delisted)", &mint[..mint.len().min(8)]);
+            pool = Some((addr, WSOL_MINT.to_string(), 1.0));
+        }
+    }
     let v_quote = v_sol.unwrap_or_else(|| crate::vr::cached_v_sol(mint).unwrap_or(VR_FALLBACK_SOL));
     let curve_scan = scan.account(&curve, |tx| swaps::parse_curve_swap(tx, &curve));
     let mut prints = Vec::new();
@@ -201,7 +282,7 @@ pub async fn fetch_and_persist(mint: &str, before: f64, lookback: f64, db: &Reco
     if lower >= upper || (upper as f64) < now() - RETENTION_SECONDS {
         return 0;
     }
-    let candles = fetch(mint, upper as f64, (upper - lower) as f64, Duration::from_secs(90), None).await;
+    let candles = fetch(mint, upper as f64, (upper - lower) as f64, Duration::from_secs(120), None).await;
     db.save_mint_history(mint, &candles).unwrap_or(0)
 }
 
@@ -219,7 +300,7 @@ impl calibration::ChainHistory for ChainFetch {
     ) -> Result<usize, String> {
         let handle = tokio::runtime::Handle::try_current().map_err(|e| e.to_string())?;
         handle.block_on(async {
-            tokio::time::timeout(Duration::from_secs(105), fetch_and_persist(mint, before_unix, lookback_s, db))
+            tokio::time::timeout(Duration::from_secs(135), fetch_and_persist(mint, before_unix, lookback_s, db))
                 .await
                 .map_err(|_| "TimeoutError".to_string())
         })

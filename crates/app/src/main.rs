@@ -32,8 +32,9 @@ struct Args {
     host: String,
     #[arg(long, default_value_t = 8000)]
     port: u16,
-    /// Built frontend (index.html + assets).
-    #[arg(long, default_value = "frontend/dist")]
+    /// Frontend directory (index.html + js/ + css/ of the original
+    /// dashboard; must match the Python `index.html` byte-for-byte).
+    #[arg(long, default_value = "frontend")]
     frontend: PathBuf,
 }
 

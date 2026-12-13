@@ -73,3 +73,66 @@ fn ladder_matches_python() {
     }
     assert!(errs.is_empty(), "{} mismatches:\n{}", errs.len(), errs.join("\n"));
 }
+
+#[test]
+fn watch_union_safety() {
+    //! Offline proof (temp DBs only): a mint WITHOUT watch rows calibrates
+    //! identically to the pre-watch ladder; a watch tail before the cutoff
+    //! enters the fit; a watch row AT the cutoff never leaks.
+    use calibration::calibrate_from_mint_history;
+    fn build(path: &std::path::Path, watch: bool) {
+        let c = rusqlite::Connection::open(path).unwrap();
+        c.execute_batch(
+            "CREATE TABLE recordings (id INTEGER PRIMARY KEY, mint TEXT, started_at REAL, stopped_at REAL, status TEXT);
+             CREATE TABLE candles (id INTEGER PRIMARY KEY, recording_id INTEGER, time INTEGER, open REAL, high REAL, low REAL, close REAL, volume REAL, buy_volume REAL, sell_volume REAL, pool_sol REAL);
+             CREATE TABLE mint_history_candles (mint TEXT, time INTEGER, open REAL, high REAL, low REAL, close REAL, volume REAL, buy_volume REAL, sell_volume REAL, pool_sol REAL, source TEXT, fetched_at INTEGER, PRIMARY KEY (mint, time, source));",
+        )
+        .unwrap();
+        c.execute("INSERT INTO recordings VALUES (1,'MintX',900000.0,900300.0,'completed')", []).unwrap();
+        for i in 0..300i64 {
+            let v = 1e-6 * (1.0 + 0.001 * i as f64);
+            c.execute(
+                "INSERT INTO candles (recording_id,time,open,high,low,close,volume,buy_volume,sell_volume,pool_sol) VALUES (1,?,?,?,?,?,?,?,?,?)",
+                rusqlite::params![900000 + i, v, v * 1.01, v * 0.99, v, 1.0, 0.6, 0.4, 100.0],
+            )
+            .unwrap();
+        }
+        for t in 900300..900700i64 {
+            c.execute(
+                "INSERT INTO mint_history_candles VALUES ('MintX',?,?,?,?,?,?,?,?,?,'chain',1)",
+                rusqlite::params![t, 2e-6, 2e-6 * 1.01, 2e-6 * 0.99, 2e-6, 1.0, 0.6, 0.4, 100.0],
+            )
+            .unwrap();
+        }
+        if watch {
+            for i in 0..300i64 {
+                let t = 900700 + i;
+                let v = 3e-6 * 0.98f64.powi(i as i32);
+                c.execute(
+                    "INSERT INTO mint_history_candles VALUES ('MintX',?,?,?,?,?,?,?,?,?,'watch',2)",
+                    rusqlite::params![t, v, v * 1.01, v * 0.99, v, 1.0, 0.6, 0.4, 100.0],
+                )
+                .unwrap();
+            }
+            c.execute(
+                "INSERT INTO mint_history_candles VALUES ('MintX',901000,9e-6,9e-6,9e-6,9e-6,1.0,0.6,0.4,100.0,'watch',3)",
+                [],
+            )
+            .unwrap();
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let p_no = dir.path().join("no.db");
+    let p_w = dir.path().join("w.db");
+    build(&p_no, false);
+    build(&p_w, true);
+    let no = calibrate_from_mint_history(&p_no, "MintX", 901000.0, 86400.0, true, 1.0, 20);
+    let w = calibrate_from_mint_history(&p_w, "MintX", 901000.0, 86400.0, true, 1.0, 20);
+    assert!(!no.is_empty(), "no-watch mint must still calibrate");
+    assert_ne!(no, w, "watch tail must enter the union when present");
+    // Python reference values (same fixture, 2026-12-13):
+    // no_watch lambda_mu=0.49094 lambda_0=0.00143; with_watch lambda_mu=0.04312 lambda_0=0.001
+    let tol = 1e-4;
+    assert!((no["lambda_mu"] - 0.49094).abs() < tol, "no-watch lambda_mu={}", no["lambda_mu"]);
+    assert!((w["lambda_mu"] - 0.04312).abs() < tol, "watch lambda_mu={}", w["lambda_mu"]);
+}

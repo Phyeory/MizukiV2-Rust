@@ -174,8 +174,11 @@ fn now() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
 }
 
-/// Read the newest in-window pool swaps and judge them.  Nothing is
-/// persisted (the full calibration walk still runs at session creation).
+/// Read the newest in-window pool swaps and judge them.  When a recordings
+/// DB is supplied, probed trades are also persisted as `source='watch'`
+/// 1-second candles (2026-12-13, Python parity) so tick-0 calibration unions
+/// this tail instead of refetching it; persistence failure never changes
+/// the verdict.
 ///
 /// Python wraps the whole body in try/except → `unavailable/probe_unavailable`
 /// on ANY failure.  Rust surfaces are infallible (`Value` indexing, empty
@@ -184,16 +187,23 @@ fn now() -> f64 {
 /// than letting the caller observe a wedged probe.  (Callers already
 /// timeout-guard at 30 s; a panic there still lands fail-closed.)
 pub async fn probe(mint: &str, cfg: &QualityConfig) -> QualityVerdict {
+    probe_with_db(mint, cfg, None).await
+}
+
+/// [`probe`] plus optional watch persistence into `db`
+/// (`source='watch'`, best-effort).
+pub async fn probe_with_db(mint: &str, cfg: &QualityConfig, db: Option<&store::RecordingsDb>) -> QualityVerdict {
     if !cfg.enabled {
         return QualityVerdict { verdict: "pass".into(), source: "disabled".into(), ..QualityVerdict::new(mint) };
     }
-    match tokio::spawn(probe_inner(mint.to_string(), cfg.clone())).await {
+    let db_path = db.map(|d| d.path().to_path_buf());
+    match tokio::spawn(probe_inner(mint.to_string(), cfg.clone(), db_path)).await {
         Ok(v) => v,
         Err(_) => QualityVerdict::unavailable(mint, "probe_unavailable"),
     }
 }
 
-async fn probe_inner(mint: String, cfg: QualityConfig) -> QualityVerdict {
+async fn probe_inner(mint: String, cfg: QualityConfig, db_path: Option<std::path::PathBuf>) -> QualityVerdict {
     let mint = &mint;
     let cfg = &cfg;
     let pairs = dexscreener::pairs_by_mints(&[mint.to_string()]).await.remove(mint).unwrap_or_default();
@@ -239,7 +249,31 @@ async fn probe_inner(mint: String, cfg: QualityConfig) -> QualityVerdict {
         })
     };
     match scan.account(&s(&pair["pairAddress"]), parse).await {
-        Some(trades) if !trades.is_empty() => evaluate_trades(&trades, cfg, mint),
+        Some(trades) if !trades.is_empty() => {
+            // Persist the probe tail for tick-0 calibration (best-effort;
+            // the verdict is computed from `trades` regardless).
+            if let Some(path) = &db_path {
+                let prints: Vec<swaps::Print> = trades
+                    .iter()
+                    .map(|t| swaps::Print {
+                        time: t.time as i64,
+                        price: t.price,
+                        sol: t.sol,
+                        side: if t.side == "buy" { Side::Buy } else { Side::Sell },
+                        pool_sol: 0.0,
+                    })
+                    .collect();
+                let candles = swaps::candles_from_prints(prints);
+                if !candles.is_empty() {
+                    let db = store::RecordingsDb::new(path.as_path(), store::RecordingsCorpus::Unseen, path.as_path());
+                    let _ = &db;
+                    if let Err(e) = db.save_mint_history_source(mint, &candles, "watch") {
+                        tracing::debug!("[MarketQuality] {}… watch persist failed: {e}", &mint[..mint.len().min(8)]);
+                    }
+                }
+            }
+            evaluate_trades(&trades, cfg, mint)
+        }
         _ => QualityVerdict::unavailable(mint, "no_trade_data"),
     }
 }

@@ -48,7 +48,7 @@ Notes for anyone (human or agent) changing this repo. Read
 | `feed` | Autofeed: discovery, gates, auto-tune, screens, candidate queue (`Host` trait to spawn sessions) |
 | `live` | Live book (sync state machine emitting `Effect`s) and the async Jupiter/RPC executor, journal, fleet registry |
 | `app` | axum server: REST + WebSocket routes, live sessions, recorder, autofeed host, static frontend |
-| `frontend/` | Vite + TypeScript dashboard (modules: api, chart, params, recordings, backtest, live, autofeed, portfolio) |
+| `frontend/` | Original dashboard served verbatim (`index.html`, `js/app.js`, `css/style.css` — byte-identical to the Python app). `src/` (old TypeScript rewrite) and `dist/` legacy build unused |
 
 ## Conventions
 
@@ -64,7 +64,6 @@ Notes for anyone (human or agent) changing this repo. Read
 
 ```sh
 cargo test --workspace && cargo clippy --workspace --all-targets && cargo fmt --check
-(cd frontend && npm run check && npm run build)
 cargo run --release -p app                     # server on :8000
 cargo bench -p engines                         # V2 update throughput
 ```

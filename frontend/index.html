@@ -4,48 +4,78 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <title>MIZUKI ENGINE — Strategy Terminal</title>
-  <meta name="description" content="Solana token charting, recording, backtesting and live execution" />
+  <meta name="description"
+    content="Real-time Solana token charting with physics-based strategy engine, recording, and backtesting" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet"
     href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
-  <script type="module" src="/src/main.ts"></script>
+  <link rel="stylesheet" href="/static/css/style.css?v=205" />
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 
-<!-- Markup only: every form default (engine knobs, tester costs, trade
-     settings, autofeed config) is filled in from the backend at start-up. -->
+<!--
+  MIZUKI ENGINE UI (2026-08-29)
+  Pages: portfolio, recorder, viewer, backtest, live trading (execution),
+  settings modal.
+
+  · Top bar: flat text-rail navigation; brand mark only (the old chart-console
+    connection readout retired with the Live page).
+  · Portfolio (default page): wallet readout, summary stat cards, cumulative
+    realized-PnL curve, open positions, and durable trade history — one
+    /api/portfolio call drives the whole page.
+  · Sub-pages: compact page masthead plus flat panels separated by hairlines;
+    live-trading's control deck / autofeed / trader grid unchanged.
+  · Element ids, data-* attributes and onclick handlers for the remaining
+    pages are preserved exactly — app.js hooks stay stable.
+-->
 
 <body>
   <div id="app">
+
     <header id="topbar">
       <div id="logo">MIZUKI <span>ENGINE</span></div>
+
+      <!-- Navigation Tabs -->
       <nav id="main-nav">
-        <button class="nav-tab active" data-page="portfolio">Portfolio</button>
-        <button class="nav-tab" data-page="recorder">Record</button>
-        <button class="nav-tab" data-page="viewer">Viewer</button>
-        <button class="nav-tab" data-page="backtest">Backtest</button>
-        <button class="nav-tab" data-page="live-trading">Execution</button>
+        <button class="nav-tab active" data-page="portfolio" id="nav-portfolio">Portfolio</button>
+        <button class="nav-tab" data-page="recorder" id="nav-recorder">Record</button>
+        <button class="nav-tab" data-page="viewer" id="nav-viewer">Viewer</button>
+        <button class="nav-tab" data-page="backtest" id="nav-backtest">Backtest</button>
+        <button class="nav-tab" data-page="live-trading" id="nav-live-trading">Execution</button>
+        <button class="nav-tab" data-page="new-pairs" id="nav-new-pairs">New Pairs</button>
       </nav>
     </header>
 
-    <!-- PORTFOLIO -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- PAGE: PORTFOLIO                                                   -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
     <div id="page-portfolio" class="page active">
       <div class="page-inner">
         <div class="page-head">
           <div>
             <h1 class="page-title">Portfolio</h1>
-            <p class="page-subtitle">Balance, open positions, PnL curve and trade history</p>
+            <p class="page-subtitle">Live account overview — balance, open positions, PnL curve, and trade history</p>
           </div>
-          <div class="page-head-side">
+          <div class="page-head-side" id="pf-wallet-box">
             <span id="pf-wallet-addr" class="pf-wallet-addr"></span>
             <span id="pf-wallet-bal" class="pf-wallet-bal"></span>
           </div>
         </div>
+
+        <!-- Summary stat cards -->
         <div id="pf-stats-grid" class="bt-stats-grid"></div>
+
+        <!-- Cumulative realized PnL curve -->
         <div class="panel pf-pnl-panel">
           <h3 class="panel-title">Cumulative Realized PnL</h3>
           <div id="pf-pnl-chart" class="pf-chart"></div>
         </div>
+
+        <!-- Open positions -->
         <div class="pf-section">
           <div class="toolbar-row">
             <h2 class="section-title">Open Positions</h2>
@@ -54,79 +84,128 @@
           <div class="trades-table-wrapper">
             <table class="trades-table">
               <thead>
-                <tr><th>Token</th><th>Size (SOL)</th><th>Tokens</th><th>Entry Price</th><th>Last Price</th>
-                  <th>Unrealized PnL</th><th>Opened</th><th>Entry Reason</th><th></th></tr>
+                <tr>
+                  <th>Token</th>
+                  <th>Size (SOL)</th>
+                  <th>Tokens</th>
+                  <th>Entry Price</th>
+                  <th>Last Price</th>
+                  <th>Unrealized PnL</th>
+                  <th>Age</th>
+                  <th>Entry Reason</th>
+                  <th></th>
+                </tr>
               </thead>
-              <tbody id="pf-positions-tbody"></tbody>
+              <tbody id="pf-positions-tbody">
+                <tr><td colspan="9" class="cell-empty">No open positions.</td></tr>
+              </tbody>
             </table>
           </div>
         </div>
+
+        <!-- Trade history -->
         <div class="pf-section">
           <h2 class="section-title">Trade History</h2>
           <div class="trades-table-wrapper pf-history-table">
             <table class="trades-table">
               <thead>
-                <tr><th>Token</th><th>Exit Time</th><th>Entry Price</th><th>Exit Price</th>
-                  <th title="Backtest-basis model PnL">Model PnL</th><th>PnL %</th>
-                  <th title="Realized swap cash: SOL received minus SOL spent">Cash PnL</th><th>Exit Reason</th><th>TX</th></tr>
+                <tr>
+                  <th>Token</th>
+                  <th>Exit Time</th>
+                  <th>Entry Price</th>
+                  <th>Exit Price</th>
+                  <th title="Backtest-basis model PnL (tape fill anchors + 0.2% fee model)">Model PnL</th>
+                  <th>PnL %</th>
+                  <th title="Realized swap cash: on-chain SOL received minus nominal buy size">Cash PnL</th>
+                  <th>Exit Reason</th>
+                  <th>TX</th>
+                </tr>
               </thead>
-              <tbody id="pf-trades-tbody"></tbody>
+              <tbody id="pf-trades-tbody">
+                <tr><td colspan="9" class="cell-empty">No closed trades yet.</td></tr>
+              </tbody>
             </table>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- RECORDER -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- PAGE: RECORDER                                                    -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
     <div id="page-recorder" class="page">
       <div class="page-inner">
         <div class="page-head">
           <h1 class="page-title">Recorder</h1>
-          <p class="page-subtitle">Capture live price action for later backtesting</p>
+          <p class="page-subtitle">Capture live price action for any token to use in backtesting later</p>
         </div>
+
         <div class="panel recorder-card">
           <div class="recorder-form">
             <div class="form-group">
-              <label class="form-label" for="rec-mint-input">Token Address</label>
-              <input id="rec-mint-input" type="text" class="form-input" placeholder="pump.fun token address…" autocomplete="off" spellcheck="false" />
+              <label class="form-label">Token Address</label>
+              <input id="rec-mint-input" type="text" class="form-input" placeholder="Enter pump.fun token address…"
+                autocomplete="off" spellcheck="false" />
             </div>
             <div class="form-group">
-              <label class="form-label" for="rec-tf-select">Timeframe</label>
+              <label class="form-label">Timeframe</label>
               <select id="rec-tf-select" class="form-select">
-                <option value="1s">1s</option><option value="5s">5s</option><option value="15s">15s</option>
-                <option value="1m" selected>1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option>
+                <option value="1s">1s</option>
+                <option value="5s">5s</option>
+                <option value="15s">15s</option>
+                <option value="1m" selected>1m</option>
+                <option value="5m">5m</option>
+                <option value="15m">15m</option>
+                <option value="1h">1h</option>
               </select>
             </div>
-            <div class="form-actions"><button id="rec-start-btn" class="btn btn-record">Start Recording</button></div>
+            <div class="form-actions">
+              <button id="rec-start-btn" class="btn btn-record">Start Recording</button>
+            </div>
           </div>
+
+          <!-- Active recording status strip -->
           <div id="rec-status" class="rec-strip hidden">
-            <span class="rec-strip-dot"></span><span class="rec-strip-label">Recording</span>
+            <span class="rec-strip-dot"></span>
+            <span class="rec-strip-label">Recording</span>
             <span id="rec-status-mint" class="rec-strip-mint"></span>
             <span id="rec-status-tf" class="rec-card-badge"></span>
             <span id="rec-status-candles" class="rec-strip-meta"></span>
           </div>
         </div>
+
+        <!-- Saved recordings list -->
         <div class="recordings-section">
           <h2 class="section-title">Saved Recordings</h2>
-          <div id="recordings-list" class="recordings-grid"></div>
+          <div id="recordings-list" class="recordings-grid">
+            <div class="empty-state">No recordings yet. Start recording to capture price data.</div>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- VIEWER -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- PAGE: VIEWER                                                      -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
     <div id="page-viewer" class="page">
       <div class="page-inner">
         <div class="page-head">
           <div>
             <h1 class="page-title">Viewer</h1>
-            <p class="page-subtitle">Inspect saved recordings</p>
+            <p class="page-subtitle">Load and inspect saved price action recordings</p>
           </div>
           <div class="page-head-side">
-            <button id="viewer-cleanup-btn" class="btn btn-danger">Clean Up</button>
-            <button id="viewer-fix-stale-btn" class="btn btn-secondary">Fix Stale</button>
+            <button id="viewer-cleanup-btn" class="btn btn-danger" onclick="cleanupRecordings()">Clean Up</button>
+            <button id="viewer-fix-stale-btn" class="btn btn-secondary" onclick="finishStaleRecordings()">Fix Stale</button>
           </div>
         </div>
-        <div id="viewer-select-area"><div id="viewer-recordings-list" class="recordings-grid"></div></div>
+
+        <div id="viewer-select-area">
+          <div id="viewer-recordings-list" class="recordings-grid">
+            <div class="empty-state">No recordings available. Record some price data first.</div>
+          </div>
+        </div>
+
         <div id="viewer-chart-area" class="hidden">
           <div class="viewer-header">
             <div class="viewer-meta">
@@ -142,26 +221,32 @@
       </div>
     </div>
 
-    <!-- BACKTEST -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- PAGE: BACKTEST                                                    -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
     <div id="page-backtest" class="page">
       <div class="page-inner">
         <div class="page-head">
           <h1 class="page-title">Backtester</h1>
-          <p class="page-subtitle">Run the strategy engine on saved price data</p>
+          <p class="page-subtitle">Run the strategy engine on saved price data and analyze results</p>
         </div>
+
+        <!-- Backtest controls -->
         <div id="bt-controls" class="panel">
           <div class="bt-form">
             <div class="form-group">
-              <label class="form-label" for="bt-recordings-db">Recordings DB</label>
+              <label class="form-label">Recordings DB</label>
               <select id="bt-recordings-db" class="form-select">
                 <option value="unseen">Unseen DB — live + holdout</option>
-                <option value="original">Original DB — paper tapes</option>
+                <option value="original">Original DB — 3,567 paper tapes</option>
               </select>
               <span id="bt-db-hint" class="form-hint">—</span>
             </div>
             <div class="form-group">
-              <label class="form-label" for="bt-recording-select">Select Recording</label>
-              <select id="bt-recording-select" class="form-select"></select>
+              <label class="form-label">Select Recording</label>
+              <select id="bt-recording-select" class="form-select">
+                <option value="">— Choose a recording —</option>
+              </select>
             </div>
             <div class="form-actions">
               <button id="bt-run-btn" class="btn btn-primary">Run Backtest</button>
@@ -173,17 +258,25 @@
             </div>
           </div>
           <div id="bt-progress" class="hidden">
-            <div class="progress-bar"><div class="progress-fill" style="width:100%"></div></div>
+            <div class="progress-bar">
+              <div id="bt-progress-fill" class="progress-fill"></div>
+            </div>
             <span id="bt-progress-label" class="progress-label">Running…</span>
           </div>
         </div>
-        <div id="backtests-section" class="backtests-section">
+
+        <!-- Saved backtests -->
+        <div class="backtests-section">
           <div class="toolbar-row">
             <h2 class="section-title">Saved Backtests</h2>
-            <button id="bt-delete-all-btn" class="btn btn-danger">Delete All</button>
+            <button id="bt-delete-all-btn" class="btn btn-danger" onclick="deleteAllBacktests()">Delete All</button>
           </div>
-          <div id="backtests-list" class="backtests-grid"></div>
+          <div id="backtests-list" class="backtests-grid">
+            <div class="empty-state">No backtests yet. Select a recording and run a backtest.</div>
+          </div>
         </div>
+
+        <!-- Backtest result view -->
         <div id="bt-result-area" class="hidden">
           <div class="bt-result-header">
             <div class="bt-result-meta">
@@ -192,15 +285,30 @@
             </div>
             <button id="bt-result-back-btn" class="btn btn-secondary">← Back</button>
           </div>
+
+          <!-- Stats cards -->
           <div id="bt-stats-grid" class="bt-stats-grid"></div>
+
+          <!-- Backtest chart -->
           <div id="bt-chart" class="viewer-chart-container"></div>
+
+          <!-- Trades table -->
           <div class="bt-trades-section">
             <h3 class="section-title">Trade Log</h3>
-            <div class="trades-table-wrapper">
-              <table class="trades-table">
+            <div id="bt-trades-table-wrapper" class="trades-table-wrapper">
+              <table id="bt-trades-table" class="trades-table">
                 <thead>
-                  <tr><th>#</th><th>Entry Time</th><th>Entry Price</th><th>Exit Time</th><th>Exit Price</th>
-                    <th>PnL SOL</th><th>PnL %</th><th>Entry Reason</th><th>Exit Reason</th></tr>
+                  <tr>
+                    <th>#</th>
+                    <th>Entry Time</th>
+                    <th>Entry Price</th>
+                    <th>Exit Time</th>
+                    <th>Exit Price</th>
+                    <th>PnL SOL</th>
+                    <th>PnL %</th>
+                    <th>Entry Reason</th>
+                    <th>Exit Reason</th>
+                  </tr>
                 </thead>
                 <tbody id="bt-trades-tbody"></tbody>
               </table>
@@ -210,15 +318,19 @@
       </div>
     </div>
 
-    <!-- EXECUTION -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- PAGE: LIVE TRADING (execution)                                    -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
     <div id="page-live-trading" class="page">
       <div class="page-inner">
         <div class="page-head">
           <h1 class="page-title">Execution</h1>
-          <p class="page-subtitle">Real on-chain trading — same pipeline as the backtester</p>
+          <p class="page-subtitle">Real on-chain trading — same algorithm, real transactions</p>
         </div>
+
+        <!-- Control deck: wallet / session / config / dispatch merged into one panel -->
         <div class="panel lt-deck">
-          <div class="deck-zone">
+          <div class="deck-zone" id="lt-wallet-card">
             <div class="lt-wallet-row">
               <div class="lt-wallet-status">
                 <div id="lt-wallet-dot" class="dot error"></div>
@@ -227,115 +339,422 @@
                 <span id="lt-wallet-bal" class="lt-wallet-bal"></span>
               </div>
               <div class="lt-key-row">
-                <input id="lt-private-key" type="password" class="form-input" placeholder="Base58 private key…" autocomplete="off" spellcheck="false" />
-                <button id="lt-connect-btn" class="btn btn-primary">Set Wallet</button>
+                <input id="lt-private-key" type="password" class="form-input"
+                  placeholder="Base58 private key (from Phantom export)…" autocomplete="off" spellcheck="false" />
+                <button id="lt-connect-btn" class="btn btn-primary" onclick="connectWallet()">Set Wallet</button>
               </div>
             </div>
-            <div class="micro-note">The key is sent once to your local backend for server-side signing and is not kept in the browser.</div>
+            <div class="micro-note">Private key is sent to your local backend only (for server-side signing). Never
+              share this key.</div>
           </div>
 
+          <!-- Session Stats (aggregated across active traders) -->
           <div class="deck-zone deck-stats" id="lt-session-card" style="display:none">
-            <div class="bt-stat"><span class="bt-stat-label" title="Backtest-basis model PnL — comparable to batch backtests">Model PnL</span><span class="bt-stat-value" id="lts-pnl"></span></div>
-            <div class="bt-stat"><span class="bt-stat-label" title="Realized swap cash minus chain fees (ATA rent excluded)">Wallet Δ</span><span class="bt-stat-value" id="lts-wallet"></span></div>
-            <div class="bt-stat"><span class="bt-stat-label">Unrealized</span><span class="bt-stat-value" id="lts-upnl"></span></div>
-            <div class="bt-stat"><span class="bt-stat-label">Win Rate</span><span class="bt-stat-value" id="lts-wr"></span></div>
-            <div class="bt-stat"><span class="bt-stat-label">Trades</span><span class="bt-stat-value" id="lts-trades"></span></div>
-            <div class="bt-stat"><span class="bt-stat-label">Tokens</span><span class="bt-stat-value" id="lts-tokens"></span></div>
+            <div class="bt-stat">
+              <span class="bt-stat-label" title="Backtest-basis model PnL (tape fill anchors + 0.2% fee model) — what the strategy earned, comparable to batch backtests">Model PnL</span>
+              <span class="bt-stat-value" id="lts-pnl">+0.0000 SOL</span>
+            </div>
+            <div class="bt-stat">
+              <span class="bt-stat-label" title="All-in wallet change: realized swap cash minus actual chain fees minus persistent account rent">Wallet Δ</span>
+              <span class="bt-stat-value" id="lts-wallet">+0.0000 SOL</span>
+            </div>
+            <div class="bt-stat">
+              <span class="bt-stat-label">Unrealized</span>
+              <span class="bt-stat-value" id="lts-upnl">+0.0000 SOL</span>
+            </div>
+            <div class="bt-stat">
+              <span class="bt-stat-label">Win Rate</span>
+              <span class="bt-stat-value" id="lts-wr">0.0%</span>
+            </div>
+            <div class="bt-stat">
+              <span class="bt-stat-label">Trades</span>
+              <span class="bt-stat-value" id="lts-trades">0</span>
+            </div>
+            <div class="bt-stat">
+              <span class="bt-stat-label">Tokens</span>
+              <span class="bt-stat-value" id="lts-tokens">0</span>
+            </div>
           </div>
 
-          <div class="deck-zone">
+          <div class="deck-zone" id="lt-config-card">
             <h3 class="panel-title">Trading Configuration</h3>
             <div class="lt-config-grid">
               <div class="form-group">
-                <label class="form-label" for="lt-buy-size">Buy Size (SOL)</label>
-                <input id="lt-buy-size" type="number" class="form-input" step="0.01" min="0.001" placeholder="required" />
+                <label class="form-label">Buy Size (SOL)</label>
+                <input id="lt-buy-size" type="number" class="form-input" value="0.01" step="0.01" min="0.001" />
               </div>
               <div class="form-group">
-                <label class="form-label" for="lt-buy-slippage">Buy Slippage (%)</label>
-                <input id="lt-buy-slippage" type="number" class="form-input" step="1" min="0" max="100" />
+                <label class="form-label">Buy Slippage (%)</label>
+                <input id="lt-buy-slippage" type="number" class="form-input" value="35" step="1" min="0" max="90"
+                  title="One-shot buy budget in percent (Jupiter slippageBps). 35% is the measured default for thin pump.fun tokens; a buy is broadcast exactly once." />
               </div>
               <div class="form-group">
-                <label class="form-label" for="lt-slippage">Sell Slippage (%)</label>
-                <input id="lt-slippage" type="number" class="form-input" step="0.5" min="0" max="90" title="Retry groups escalate from this value" />
+                <label class="form-label">Sell Slippage (%)</label>
+                <input id="lt-slippage" type="number" class="form-input" value="15" step="0.5" min="0.1" max="50"
+                  title="Sell-side slippage knob in percent. Retry groups escalate from this value up to 90%." />
               </div>
               <div class="form-group">
-                <label class="form-label" for="lt-priority-fee">Priority Fee (µ-lamports/CU)</label>
-                <input id="lt-priority-fee" type="number" class="form-input" step="10000" min="0" />
-                <span id="lt-priority-fee-sol" class="form-hint"></span>
+                <label class="form-label">Priority Fee (µ-lamports/CU)</label>
+                <input id="lt-priority-fee" type="number" class="form-input" value="100000" step="10000" min="0"
+                  title="Jupiter computeUnitPriceMicroLamports. Actual cost ≈ value × compute-unit limit / 1e6 lamports — the SOL hint assumes ~200k CU." />
+                <span id="lt-priority-fee-sol" class="form-hint">≈ 0.000020 SOL @200k CU</span>
               </div>
               <div class="form-group">
-                <label class="form-label" for="lt-timeframe">Timeframe</label>
+                <label class="form-label">Timeframe</label>
                 <select id="lt-timeframe" class="form-select">
-                  <option value="1s" selected>1s</option><option value="5s">5s</option><option value="15s">15s</option>
-                  <option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option>
+                  <option value="1s" selected>1s</option>
+                  <option value="5s">5s</option>
+                  <option value="15s">15s</option>
+                  <option value="1m">1m</option>
+                  <option value="5m">5m</option>
+                  <option value="15m">15m</option>
+                  <option value="1h">1h</option>
                 </select>
               </div>
               <div class="form-group">
-                <label class="form-label">Engine <span style="font-weight:400;opacity:.6">(click = primary, ctrl/⌘-click = fleet)</span></label>
-                <div class="engine-ver-toggle engine-ver-toggle-sm" id="lt-engine-toggle"></div>
+                <label class="form-label">Engine <span style="font-weight:400;opacity:.6">(click = primary, ctrl/⌘-click = add to fleet)</span></label>
+                <div class="engine-ver-toggle engine-ver-toggle-sm" id="lt-engine-toggle"
+                  title="Strategy engine for live trading — click to set the primary engine; ctrl/⌘-click additional engines to run them together as a fleet (buy size is split across active engines)">
+                  <button class="engine-ver-btn" id="lt-engine-v1" data-ver="1">V1</button>
+                  <button class="engine-ver-btn active" id="lt-engine-v2" data-ver="2">V2</button>
+                  <button class="engine-ver-btn" id="lt-engine-v3" data-ver="3">V3</button>
+                  <button class="engine-ver-btn" id="lt-engine-v4" data-ver="4">V4</button>
+                  <button class="engine-ver-btn" id="lt-engine-v6" data-ver="6">V6</button>
+                </div>
               </div>
             </div>
           </div>
 
-          <div class="deck-zone">
+          <div class="deck-zone" id="lt-add-card">
             <div class="lt-add-row">
-              <input id="lt-token-input" type="text" class="form-input" placeholder="Token address to start live trading…" autocomplete="off" spellcheck="false" />
+              <input id="lt-token-input" type="text" class="form-input"
+                placeholder="Enter token address to start live trading…" autocomplete="off" spellcheck="false" />
               <button id="lt-add-btn" class="btn btn-record" disabled>Start Trading</button>
               <button id="lt-stop-all-btn" class="btn btn-danger" style="display:none">Stop All</button>
             </div>
           </div>
         </div>
 
+        <!-- AutoFeed (gmgn.ai) -->
         <div class="panel" id="lt-autofeed-card">
           <div class="af-head">
-            <h3 class="panel-title">AutoFeed · pulse</h3>
-            <label class="af-switch" title="Requires the backend wallet key">
-              <input type="checkbox" id="af-toggle" disabled />
+            <h3 class="panel-title">AutoFeed · gmgn.ai</h3>
+            <label class="af-switch" title="Cannot be turned on until wallet key is set">
+              <input type="checkbox" id="af-toggle" />
               <span class="af-slider"></span>
             </label>
           </div>
           <div class="af-statusline">
             <span id="af-status-dot" class="dot error"></span>
-            <span id="af-status-text">Connecting…</span>
+            <span id="af-status-text">Disconnected</span>
             <span id="af-cli-status" class="af-cli"></span>
           </div>
-          <div class="af-tune">
+
+          <!-- Market-condition auto-tune strip -->
+          <div class="af-tune" id="af-tune" style="display:none">
             <div class="af-tune-head">
-              <span class="af-tune-label">⚙ Market conditions</span>
-              <button class="btn btn-secondary btn-xs" id="af-tune-now">Tune now</button>
-              <button class="btn btn-secondary btn-xs" id="af-settings-toggle">Settings</button>
+              <span class="af-tune-label">⚙ Auto-Tune</span>
+              <label class="af-switch af-switch-sm" title="Adapt USD gates to SOL price / venue volume">
+                <input type="checkbox" id="af-tune-toggle" checked />
+                <span class="af-slider"></span>
+              </label>
             </div>
             <div class="af-tune-conds" id="af-tune-conds">— no conditions yet —</div>
             <div class="af-tune-gates" id="af-tune-gates">—</div>
           </div>
-          <div class="af-settings hidden" id="af-settings">
-            <div id="af-form" class="af-form-grid"></div>
-            <div class="af-actions"><button class="btn btn-primary" id="af-save-config">Save Settings</button></div>
+
+          <!-- Settings -->
+          <div class="af-settings" id="af-settings" style="display:none">
+            <h4 class="af-subhead">Discovery Filters</h4>
+            <div class="lt-config-grid">
+              <div class="form-group">
+                <label class="form-label">Poll Interval (s)</label>
+                <input id="af-poll-seconds" type="number" class="form-input" value="60" step="5" min="15" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Auto-Tune Refresh (s)</label>
+                <input id="af-tune-refresh" type="number" class="form-input" value="300" step="30" min="60" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">MCap Grad Discount (0–1)</label>
+                <input id="af-tune-discount" type="number" class="form-input" value="0" step="0.05"
+                  min="0" max="1" title="Frontier floor = graduation mcap × this discount (graduation ≈ 410.7 × SOL/USD). The user MCap value is only an absolute floor." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Trending Interval</label>
+                <select id="af-interval" class="form-select">
+                  <option value="1m">1m</option>
+                  <option value="5m">5m</option>
+                  <option value="1h" selected>1h</option>
+                  <option value="6h">6h</option>
+                  <option value="24h">24h</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Min MCap ($) — absolute floor</label>
+                <input id="af-min-mcap" type="number" class="form-input" value="20000" step="1000" min="0"
+                  title="Axiom filter: Market Cap Min $20,000. The pulse feeds recently-migrated PumpSwap pools; the organic screen is the rug decision." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max MCap ($)</label>
+                <input id="af-max-mcap" type="number" class="form-input" value="10000000" step="500000" min="0" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Min Liquidity ($)</label>
+                <input id="af-min-liq" type="number" class="form-input" value="5000" step="1000" min="0" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Min Holders</label>
+                <input id="af-min-holders" type="number" class="form-input" value="400" step="50" min="0" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Min Smart Money</label>
+                <input id="af-min-smart" type="number" class="form-input" value="0" step="1" min="0" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Min Volume ($) — sustained (trending interval)</label>
+                <input id="af-min-volume" type="number" class="form-input" value="25000" step="1000" min="0"
+                  title="Sustained 1h USD volume — the OG-era gate (900 swaps/1h + $25k/1h selected mid-wave tapes). Must ALSO pass the 5m live gate below." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Min Swaps — sustained (trending interval)</label>
+                <input id="af-min-swaps" type="number" class="form-input" value="300" step="50" min="0"
+                  title="Sustained 1h swap count. 900 selected mid-wave tapes; 300 keeps real markets while the tape probe verifies recent two-sided flow." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Live Min Volume ($) — 5m liveness</label>
+                <input id="af-live-min-volume" type="number" class="form-input" value="1000" step="100" min="0"
+                  title="5-minute USD volume. Second discovery call; a token must pass BOTH the sustained and live gates." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Live Min Swaps — 5m liveness</label>
+                <input id="af-live-min-swaps" type="number" class="form-input" value="75" step="5" min="0"
+                  title="5-minute swap count. Rejects corpses that pass the 1h aggregates but stopped trading." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max 5m/1h Spike Ratio</label>
+                <input id="af-spike-ratio" type="number" class="form-input" value="3.0" step="0.5" min="0"
+                  title="Reject tokens whose 5m volume x12 exceeds this multiple of 1h volume — that is a vertical blow-off (the pump apex). Steady tape ≈ 1." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Rank By</label>
+                <select id="af-order-by" class="form-select">
+                  <option value="volume" selected>Volume (USD)</option>
+                  <option value="swaps">Swap count</option>
+                  <option value="smart_degen_count">Smart money</option>
+                  <option value="change1h">1h price change</option>
+                  <option value="marketcap">Market cap</option>
+                </select>
+              </div>
+              <div class="form-group span-2">
+                <label class="form-label">Migration Exchanges (comma-sep, lower-case)</label>
+                <input id="af-migration-exchanges" type="text" class="form-input"
+                  value="pump_amm" autocomplete="off"
+                  spellcheck="false" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Top10 Holdings (GMGN — off)</label>
+                <input id="af-max-top10" type="number" class="form-input" value="" placeholder="off" step="0.05" min="0" max="1" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Rug Ratio (GMGN — off)</label>
+                <input id="af-max-rug" type="number" class="form-input" value="" placeholder="off" step="0.05" min="0" max="1" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Bundler Rate (GMGN — off)</label>
+                <input id="af-max-bundler" type="number" class="form-input" value="" placeholder="off" step="0.05" min="0" max="1" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Insider Rate (GMGN — off)</label>
+                <input id="af-max-insider" type="number" class="form-input" value="" placeholder="off" step="0.05" min="0" max="1" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Entrapment Ratio (GMGN — off)</label>
+                <input id="af-max-entrap" type="number" class="form-input" value="" placeholder="off" step="0.05" min="0" max="1" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Bot Degen Rate (GMGN — off)</label>
+                <input id="af-max-bot-degen" type="number" class="form-input" value="" placeholder="off" step="0.05" min="0" max="1" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Created Age (e.g. 4h, 7d)</label>
+                <input id="af-max-age" type="text" class="form-input" value="" placeholder="e.g. 4h / 7d / empty"
+                  autocomplete="off" spellcheck="false" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Platforms (comma-sep)</label>
+                <input id="af-platforms" type="text" class="form-input" value="Pump.fun" autocomplete="off"
+                  spellcheck="false" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Concurrent Feeds</label>
+                <input id="af-max-concurrent" type="number" class="form-input" value="20" step="1" min="1" max="100" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Feeds / Tick</label>
+                <input id="af-feeds-per-tick" type="number" class="form-input" value="4" step="1" min="1" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Candidate TTL (s)</label>
+                <input id="af-feed-ttl" type="number" class="form-input" value="300" step="30" min="0"
+                  title="A candidate that cannot start within this window is dropped (the pump it was selected for is over). 300s = one 5m discovery window." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Min Migration Age (min)</label>
+                <input id="af-min-age-min" type="number" class="form-input" value="2" step="1" min="0" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Migration Age (min)</label>
+                <input id="af-max-age-min" type="number" class="form-input" value="0" step="30" min="0" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max 1h Pump (%)</label>
+                <input id="af-max-1h-pump" type="number" class="form-input" value="300" placeholder="off" step="10" min="0"
+                  title="Reject vertical-pump apexes. Every fed rug was a +300% (or more) 1h pump at discovery." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max 5m Pump (%)</label>
+                <input id="af-max-5m-pump" type="number" class="form-input" value="25" placeholder="off" step="5" min="0"
+                  title="Don't chase a token that is vertical RIGHT NOW (blow-off). 25% in 5 minutes is the default." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Dev Hold (GMGN — off)</label>
+                <input id="af-max-dev-hold" type="number" class="form-input" value="" placeholder="off" step="0.01" min="0" max="1" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Top70 Sniper Hold (GMGN — off)</label>
+                <input id="af-max-sniper-hold" type="number" class="form-input" value="" placeholder="off" step="0.01" min="0" max="1" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Feed Cooldown (min)</label>
+                <input id="af-cooldown" type="number" class="form-input" value="1" step="0.5" min="0" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Exclude Mints (comma-sep)</label>
+                <input id="af-exclude" type="text" class="form-input" value="" placeholder="Mints to skip…"
+                  autocomplete="off" spellcheck="false" />
+              </div>
+            </div>
+
+            <h4 class="af-subhead">Boolean Gates</h4>
+            <div class="af-gates">
+              <label><input type="checkbox" id="af-req-renounced-mint" checked /> Renounced Mint</label>
+              <label><input type="checkbox" id="af-req-renounced-freeze" checked /> Renounced Freeze</label>
+              <label><input type="checkbox" id="af-rej-wash" checked /> Reject Wash Trading</label>
+              <label><input type="checkbox" id="af-rej-honeypot" checked /> Reject Honeypot</label>
+              <label><input type="checkbox" id="af-req-social" /> Require Social</label>
+              <label><input type="checkbox" id="af-req-migration" checked /> Require Migration Exchange</label>
+            </div>
+
+            <h4 class="af-subhead">Organic Holder Screen (Setuh / Padre-style)</h4>
+            <div class="af-gates">
+              <label><input type="checkbox" id="af-screen-enabled" checked /> Holder forensics ON</label>
+              <label><input type="checkbox" id="af-screen-enforce-hard" checked /> Enforce bundle rules</label>
+              <label><input type="checkbox" id="af-screen-enforce-score" /> Enforce risk score (shadow otherwise)</label>
+            </div>
+
+            <h4 class="af-subhead">Axiom-style filters (2026-12-08 user config)</h4>
+            <div class="af-grid">
+              <div class="form-group">
+                <label class="form-label">Max Dev Holding % (12)</label>
+                <input id="af-max-dev" type="number" class="form-input" value="12" step="1" min="0"
+                  title="Axiom Dev Holding % Max. Mint creator is excluded from the public float by default (Axiom semantics); this gate applies to non-excluded creator rows." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Insiders % (10)</label>
+                <input id="af-max-insiders" type="number" class="form-input" value="10" step="1" min="0"
+                  title="Launch-window co-buy supply (creator excluded) above this % is an insider-controlled float." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Bundle Holders % of top10 (80)</label>
+                <input id="af-max-bundle-share" type="number" class="form-input" value="80" step="5" min="0"
+                  title="Axiom '100% bundle' translation: share of the visible top-10 wallets inside any coordination set." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Min Unique Traders 1h (40)</label>
+                <input id="af-min-viewers" type="number" class="form-input" value="40" step="10" min="0"
+                  title="Axiom 'Active Viewers ≥40' translation: unique traders in the pool's 1h Gecko snapshot." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Min 5m Volume $ (0 = auto)</label>
+                <input id="af-min-vol-5m" type="number" class="form-input" value="0" step="500" min="0"
+                  title="CURRENT-activity floor (DexScreener 5m volume). 0 derives it from the 1h floor ÷12, so a token that pumped 30+ min ago and went quiet cannot be fed on stale cumulative volume." />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Min 5m Swaps (0 = auto)</label>
+                <input id="af-min-swaps-5m" type="number" class="form-input" value="0" step="5" min="0"
+                  title="CURRENT-activity floor (DexScreener 5m txns). 0 derives it from the 1h floor ÷12." />
+              </div>
+            </div>
+
+            <div class="af-actions">
+              <button class="btn btn-primary" id="af-save-config">Save Settings</button>
+              <button class="btn btn-secondary" id="af-test-poll">Poll Once</button>
+              <span id="af-preview" class="af-preview"></span>
+            </div>
           </div>
-          <div class="af-stats">
-            <div><div class="af-stat-label">Total Seen</div><div class="af-stat-value" id="af-stat-seen">0</div></div>
-            <div><div class="af-stat-label">Total Fed</div><div class="af-stat-value" id="af-stat-fed">0</div></div>
-            <div><div class="af-stat-label">Active Tracked</div><div class="af-stat-value" id="af-stat-tracked">0</div></div>
-            <div><div class="af-stat-label">Last Poll</div><div class="af-stat-value" id="af-stat-lastpoll">—</div></div>
-            <div><div class="af-stat-label">Starting</div><div class="af-stat-value" id="af-stat-pending">0</div></div>
-            <div><div class="af-stat-label">Screen Rejects</div><div class="af-stat-value" id="af-stat-screen-rejects">0</div></div>
+
+          <!-- Stats summary -->
+          <div class="af-stats" id="af-stats">
+            <div>
+              <div class="af-stat-label">Total Seen</div>
+              <div class="af-stat-value" id="af-stat-seen">0</div>
+            </div>
+            <div>
+              <div class="af-stat-label">Total Fed</div>
+              <div class="af-stat-value" id="af-stat-fed">0</div>
+            </div>
+            <div>
+              <div class="af-stat-label">Active Tracked</div>
+              <div class="af-stat-value" id="af-stat-tracked">0</div>
+            </div>
+            <div>
+              <div class="af-stat-label">Last Poll</div>
+              <div class="af-stat-value" id="af-stat-lastpoll">—</div>
+            </div>
+            <div>
+              <div class="af-stat-label">Starting</div>
+              <div class="af-stat-value" id="af-stat-pending">0</div>
+            </div>
+            <div>
+              <div class="af-stat-label">Screen Rejects</div>
+              <div class="af-stat-value" id="af-stat-screen-rejects">0</div>
+            </div>
           </div>
-          <div id="af-screen-summary" class="af-preview" style="margin-top:6px"></div>
+          <div id="af-screen-summary" class="af-preview" style="margin-top:6px;"></div>
+
+          <!-- Recent candidates feed -->
           <h4 class="af-subhead">Recent Candidates</h4>
-          <div id="af-candidates" class="af-cand-list"></div>
+          <div id="af-candidates" class="af-cand-list">
+            <div class="empty-state">No candidates yet. Toggle AutoFeed on (requires wallet key).</div>
+          </div>
         </div>
 
+        <!-- Active Traders Grid -->
         <div class="lt-traders-section">
           <h2 class="section-title">Active Traders</h2>
-          <div id="lt-traders-grid" class="lt-traders-grid"></div>
+          <div id="lt-traders-grid" class="lt-traders-grid">
+            <div class="empty-state">No active traders. Connect wallet and add tokens above.</div>
+          </div>
         </div>
 
+        <!-- Trade History -->
         <div class="lt-history-section">
-          <h2 class="section-title">Session Trades</h2>
-          <div class="trades-table-wrapper">
-            <table class="trades-table">
+          <h2 class="section-title">Trade History</h2>
+          <div id="lt-trades-table-wrapper" class="trades-table-wrapper">
+            <table id="lt-trades-table" class="trades-table">
               <thead>
-                <tr><th>#</th><th>Token</th><th>Action</th><th>Time</th><th>Price</th><th>PnL SOL</th><th>PnL %</th><th>TX</th><th>Status</th></tr>
+                <tr>
+                  <th>#</th>
+                  <th>Token</th>
+                  <th>Action</th>
+                  <th>Time</th>
+                  <th>Price</th>
+                  <th>PnL SOL</th>
+                  <th>PnL %</th>
+                  <th>TX Hash</th>
+                  <th>Status</th>
+                </tr>
               </thead>
               <tbody id="lt-trades-tbody"></tbody>
             </table>
@@ -344,24 +763,270 @@
       </div>
     </div>
 
-    <!-- Parameters modal: engine knobs + tester costs, generated from backend defaults -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <!-- PAGE: NEW PAIRS (newborn pump.fun recorder — no engine, no trading) -->
+    <!-- ═══════════════════════════════════════════════════════════════════ -->
+    <div id="page-new-pairs" class="page">
+      <div class="page-inner">
+        <div class="page-head">
+          <h1 class="page-title">New Pairs</h1>
+          <p class="page-subtitle">Auto-record newly-born pump.fun tokens (pre-migration) — price capture only, no engine, no trading. Sessions end after 2 min without price motion.</p>
+        </div>
+
+        <!-- Control deck: session stats + config, mirroring the Execution deck minus wallet/trading -->
+        <div class="panel lt-deck">
+          <!-- Session Stats (aggregated across active recording sessions) -->
+          <div class="deck-zone deck-stats" id="np-session-card" style="display:none">
+            <div class="bt-stat">
+              <span class="bt-stat-label">Recording</span>
+              <span class="bt-stat-value" id="nps-recording">0</span>
+            </div>
+            <div class="bt-stat">
+              <span class="bt-stat-label">Births Seen</span>
+              <span class="bt-stat-value" id="nps-seen">0</span>
+            </div>
+            <div class="bt-stat">
+              <span class="bt-stat-label">Recordings Started</span>
+              <span class="bt-stat-value" id="nps-fed">0</span>
+            </div>
+            <div class="bt-stat">
+              <span class="bt-stat-label">Total Candles</span>
+              <span class="bt-stat-value" id="nps-candles">0</span>
+            </div>
+          </div>
+
+          <div class="deck-zone" id="np-config-card">
+            <h3 class="panel-title">Recording Configuration</h3>
+            <div class="lt-config-grid">
+              <div class="form-group">
+                <label class="form-label">Timeframe</label>
+                <select id="np-timeframe" class="form-select">
+                  <option value="1s" selected>1s</option>
+                  <option value="5s">5s</option>
+                  <option value="15s">15s</option>
+                  <option value="1m">1m</option>
+                  <option value="5m">5m</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Concurrent Sessions</label>
+                <input id="np-max-concurrent" type="number" class="form-input" value="20" step="1" min="1" max="100" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">No-Motion Stop (s)</label>
+                <input id="np-no-motion" type="number" class="form-input" value="120" step="10" min="10" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Re-record Cooldown (s)</label>
+                <input id="np-cooldown" type="number" class="form-input" value="3600" step="60" min="0" />
+              </div>
+            </div>
+            <div class="micro-note">Termination policy is no-motion only — there is deliberately no market-cap floor on this tab. A session records until the token stops printing price changes for the configured window.</div>
+          </div>
+
+          <div class="deck-zone" id="np-add-card">
+            <div class="lt-add-row">
+              <input id="np-token-input" type="text" class="form-input"
+                placeholder="Enter newborn token address to record manually…" autocomplete="off" spellcheck="false" />
+              <button id="np-add-btn" class="btn btn-record">Start Recording</button>
+              <button id="np-stop-all-btn" class="btn btn-danger" style="display:none">Stop All</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- NewPairs Feed (PumpPortal subscribeNewToken) -->
+        <div class="panel" id="np-feed-card">
+          <div class="af-head">
+            <h3 class="panel-title">New-Pair Feed · pump.fun births</h3>
+            <label class="af-switch" title="Auto-record every accepted newborn token">
+              <input type="checkbox" id="np-toggle" />
+              <span class="af-slider"></span>
+            </label>
+          </div>
+          <div class="af-statusline">
+            <span id="np-status-dot" class="dot error"></span>
+            <span id="np-status-text">Disconnected</span>
+            <span id="np-source-status" class="af-cli"></span>
+          </div>
+
+          <!-- Settings -->
+          <div class="af-settings" id="np-settings" style="display:none">
+            <h4 class="af-subhead">Birth Filters</h4>
+            <div class="lt-config-grid">
+              <div class="form-group">
+                <label class="form-label">Min Dev Buy (SOL)</label>
+                <input id="np-min-dev-buy" type="number" class="form-input" value="0" step="0.1" min="0" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Dev Buy (SOL)</label>
+                <input id="np-max-dev-buy" type="number" class="form-input" value="0" step="0.5" min="0" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Min Birth MCap ($)</label>
+                <input id="np-min-mcap" type="number" class="form-input" value="0" step="1000" min="0" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Birth MCap ($)</label>
+                <input id="np-max-mcap" type="number" class="form-input" value="0" step="1000" min="0" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Min Global Fees Paid (SOL)</label>
+                <input id="np-min-fees" type="number" class="form-input" value="0.5" step="0.1" min="0" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Fees Check Timeout (s)</label>
+                <input id="np-qual-timeout" type="number" class="form-input" value="1800" step="60" min="0" />
+              </div>
+              <div class="form-group span-2">
+                <label class="form-label">Exclude Mints (comma-sep)</label>
+                <input id="np-exclude" type="text" class="form-input" value="" placeholder="Mints to skip…"
+                  autocomplete="off" spellcheck="false" />
+              </div>
+            </div>
+            <div class="micro-note">Global fees gate: a birth is only auto-recorded once the cumulative trading fees paid on the token (1% of all traded volume) exceed the threshold — 0.5 SOL ≈ 50 SOL of genuine volume. Births wait in a qualification pool until they qualify or time out.</div>
+
+            <h4 class="af-subhead">Boolean Gates</h4>
+            <div class="af-gates">
+              <label><input type="checkbox" id="np-req-social" /> Require Social</label>
+            </div>
+
+            <div class="af-actions">
+              <button class="btn btn-primary" id="np-save-config">Save Settings</button>
+              <span id="np-preview" class="af-preview"></span>
+            </div>
+          </div>
+
+          <!-- Stats summary -->
+          <div class="af-stats" id="np-stats">
+            <div>
+              <div class="af-stat-label">Total Seen</div>
+              <div class="af-stat-value" id="np-stat-seen">0</div>
+            </div>
+            <div>
+              <div class="af-stat-label">Recordings Started</div>
+              <div class="af-stat-value" id="np-stat-fed">0</div>
+            </div>
+            <div>
+              <div class="af-stat-label">Active Sessions</div>
+              <div class="af-stat-value" id="np-stat-active">0</div>
+            </div>
+            <div>
+              <div class="af-stat-label">Last Birth</div>
+              <div class="af-stat-value" id="np-stat-lastpoll">—</div>
+            </div>
+          </div>
+
+          <!-- Recent births feed -->
+          <h4 class="af-subhead">Recent New Pairs</h4>
+          <div id="np-candidates" class="af-cand-list">
+            <div class="empty-state">No births yet. Toggle the feed on to auto-record new pump.fun tokens.</div>
+          </div>
+        </div>
+
+        <!-- Active Recording Sessions Grid -->
+        <div class="lt-traders-section">
+          <h2 class="section-title">Active Recordings</h2>
+          <div id="np-traders-grid" class="lt-traders-grid">
+            <div class="empty-state">No active recordings. Toggle the feed on or add a newborn mint above.</div>
+          </div>
+        </div>
+
+        <!-- Completed new-pair recordings (separate DB) -->
+        <div class="recordings-section">
+          <div class="toolbar-row">
+            <h2 class="section-title">New-Pair Recordings</h2>
+            <button id="np-cleanup-btn" class="btn btn-danger" onclick="npCleanupRecordings()">Clean Up</button>
+          </div>
+          <div id="np-recordings-list" class="recordings-grid">
+            <div class="empty-state">No newborn-token recordings yet.</div>
+          </div>
+        </div>
+
+        <!-- Viewer chart area (opened from a recording card) -->
+        <div id="np-viewer-area" class="hidden">
+          <div class="viewer-header">
+            <div class="viewer-meta">
+              <span id="np-viewer-token-name" class="viewer-meta-name"></span>
+              <span id="np-viewer-token-symbol" class="viewer-meta-symbol"></span>
+              <span id="np-viewer-meta-tf" class="viewer-meta-badge"></span>
+              <span id="np-viewer-meta-candles" class="viewer-meta-badge"></span>
+            </div>
+            <button id="np-viewer-back-btn" class="btn btn-secondary">← Back</button>
+          </div>
+          <div id="np-viewer-chart" class="viewer-chart-container"></div>
+        </div>
+      </div>
+    </div>
+
+    </div>
+
+    <!-- Settings Modal (shared) -->
     <div id="settings-modal" class="hidden">
       <div class="settings-content">
         <div class="settings-header">
-          <h2>Strategy Parameters <span id="settings-engine-badge" class="engine-badge"></span></h2>
+          <h2>Strategy Parameters <span id="settings-engine-badge" class="engine-badge">V1</span></h2>
           <div class="settings-head-tools">
-            <div class="engine-ver-toggle engine-ver-toggle-sm" id="settings-engine-toggle"></div>
+            <div class="engine-ver-toggle engine-ver-toggle-sm" id="settings-engine-toggle" title="Switch engine version">
+              <button class="engine-ver-btn active" id="settings-ver-v1" data-ver="1">V1</button>
+              <button class="engine-ver-btn" id="settings-ver-v2" data-ver="2">V2</button>
+              <button class="engine-ver-btn" id="settings-ver-v3" data-ver="3">V3</button>
+            </div>
             <button id="close-settings">&times;</button>
           </div>
         </div>
-        <div class="settings-body" id="settings-form"></div>
+        <div class="settings-body" id="settings-form">
+        </div>
         <div class="settings-rule"></div>
-        <div class="settings-header settings-header-plain"><h2>Tester Costs</h2></div>
-        <div class="settings-body settings-body-plain" id="tester-form"></div>
-        <div class="settings-footer"><button id="apply-settings-btn" type="button">Apply</button></div>
+        <div class="settings-header settings-header-plain">
+          <h2>Tester Configuration</h2>
+        </div>
+        <div class="settings-body settings-body-plain">
+          <div class="param-group">
+            <label class="param-label">Buy Size (SOL)</label>
+            <input id="tester-buy-size" type="number" class="param-input" value="0.1" step="0.01" min="0.001" />
+          </div>
+          <div class="param-group">
+            <label class="param-label">Slippage (%)</label>
+            <input id="tester-slippage" type="number" class="param-input" value="1.0" step="0.1" min="0.0" />
+          </div>
+          <div class="param-group">
+            <label class="param-label">Priority Fee (SOL/tx)</label>
+            <input id="tester-priority-fee" type="number" class="param-input" value="0.0001" step="0.00001" min="0" />
+          </div>
+          <div class="param-group">
+            <label class="param-label">Bribe Fee (SOL/tx)</label>
+            <input id="tester-bribe-fee" type="number" class="param-input" value="0" step="0.00001" min="0" />
+          </div>
+        </div>
+        <div class="settings-footer">
+          <button id="apply-settings-btn" type="button">Apply</button>
+        </div>
       </div>
     </div>
+
   </div>
+  <!-- Phantom wallet detection diagnostic — runs immediately so it's visible in console before app.js loads -->
+  <script>
+    (function () {
+      var check = function () {
+        var hasPhantom = !!(window.phantom && window.phantom.solana && window.phantom.solana.isPhantom);
+        var hasSolana = !!(window.solana && window.solana.isPhantom);
+        console.log('[phantom-check] window.phantom:', window.phantom);
+        console.log('[phantom-check] window.solana:', window.solana);
+        console.log('[phantom-check] isPhantom via phantom.solana:', hasPhantom);
+        console.log('[phantom-check] isPhantom via solana:', hasSolana);
+        if (!hasPhantom && !hasSolana) {
+          console.warn('[phantom-check] ⚠️  Phantom NOT detected. Make sure the extension is installed and enabled in this browser.');
+        } else {
+          console.log('[phantom-check] ✅ Phantom detected and ready.');
+        }
+      };
+      // Check immediately and again after 1s (extension may inject late)
+      check();
+      setTimeout(check, 1000);
+    })();
+  </script>
+  <script src="/static/js/app.js?v=151"></script>
 </body>
 
 </html>

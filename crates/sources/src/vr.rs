@@ -153,3 +153,11 @@ pub fn cached_v_sol(mint: &str) -> Option<f64> {
     let hit = CACHE.lock().ok().and_then(|c| c.as_ref()?.get(mint).cloned()).and_then(|(_, r)| r);
     hit.or_else(|| sidecar_load(mint)).map(|r| r.v_sol)
 }
+
+/// In-memory or sidecar pool address without any network call (sidecar
+/// fallback for delisted pools, 2026-12-13 Python parity).
+pub fn cached_pool_address(mint: &str) -> Option<String> {
+    let hit = CACHE.lock().ok().and_then(|c| c.as_ref()?.get(mint).cloned()).and_then(|(_, r)| r);
+    let addr = hit.map(|r| r.pool_address).or_else(|| sidecar_load(mint).map(|r| r.pool_address)).unwrap_or_default();
+    (!addr.is_empty()).then_some(addr)
+}

@@ -95,7 +95,10 @@ fn cache_key(
     mint_on: bool,
     min_mint: i64,
 ) -> String {
+    // v3 (2026-12-13): deep-history fetch + screen-phase watch tails join the
+    // calibration union; shallow pre-fix snapshots must never replay.
     let raw = [
+        "v3".to_string(),
         mint.to_string(),
         format!("{cutoff:.0}"),
         py_repr(lookback),
@@ -258,8 +261,8 @@ mod tests {
 
     #[test]
     fn cache_key_matches_reference() {
-        // python3: hashlib.sha1("Mint|1796260000|86400.0|1|1.0|pool_all|1|20".encode()).hexdigest()
+        // python3: hashlib.sha1("v3|Mint|1796260000|86400.0|1|1.0|pool_all|1|20".encode()).hexdigest()
         let k = cache_key("Mint", 1_796_260_000.0, 86_400.0, true, 1.0, "pool_all", true, 20);
-        assert_eq!(k, "176fce41b73ba2cb6803f0cbe515050a633ceb09");
+        assert_eq!(k, "823accb8c27c19f7416dde95f9962a0f10ccff65");
     }
 }

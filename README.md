@@ -11,19 +11,21 @@ changed, what was dropped and why, see [docs/MIGRATION.md](docs/MIGRATION.md).
 
 ## Run
 
-Requires Rust (stable) and Node 20+. Build the dashboard, then start the server:
+Requires Rust (stable). The server serves the original dashboard
+(`frontend/index.html`, `frontend/js/app.js`, `frontend/css/style.css` —
+byte-identical to the Python app) directly; there is no frontend build
+step. The TypeScript sources under `frontend/src/` are legacy and unused
+by the served UI.
 
 ```sh
-(cd frontend && npm ci && npm run build) && cargo run --release -p app
+cargo build --release -p app
+PUMPCHART_DATA_DIR=/path/to/pump-chart/backend/data \
+  ./target/release/pump-chart --port 8001 --frontend frontend
 ```
 
-Then open http://127.0.0.1:8000. Server flags: `--host`, `--port` (default
-8000) and `--frontend` (default `frontend/dist`). Set log verbosity with
+Then open http://127.0.0.1:8001. Server flags: `--host`, `--port` (default
+8000) and `--frontend` (default `frontend`). Set log verbosity with
 `RUST_LOG` (for example `RUST_LOG=info,live=debug`).
-
-For dashboard development, run `npm run dev` in `frontend/` next to the
-server. Vite proxies `/api` and `/ws` to `PUMPCHART_BACKEND`, which
-defaults to `http://127.0.0.1:8000`.
 
 ## Data directory
 

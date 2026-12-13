@@ -206,7 +206,7 @@ pub fn calibrate_from_mint_history(
     let chain = c
         .prepare(
             "SELECT time, open, high, low, close, volume, buy_volume, sell_volume, pool_sol FROM mint_history_candles
-             WHERE mint = ? AND time >= ? AND time < ? AND source = 'chain' ORDER BY time ASC",
+             WHERE mint = ? AND time >= ? AND time < ? AND source IN ('chain', 'watch') ORDER BY time ASC, source DESC",
         )
         .and_then(|mut st| {
             st.query_map(params![mint, lower, before], |r| Ok((r.get::<_, i64>(0)?, row8(r, 1)?)))?
@@ -224,9 +224,59 @@ pub fn calibrate_from_mint_history(
     let times: Vec<i64> = merged.keys().copied().collect();
     let rows: Vec<[f64; 8]> = merged.into_values().collect();
     let skip = rows.len().saturating_sub(MAX_MINT_CANDLES);
-    let (times, rows) = (&times[skip..], &rows[skip..]);
+    let (mut times, mut rows) = (times[skip..].to_vec(), rows[skip..].to_vec());
+
+    // Gap-segmentation (2026-12-13, Python `df01fb4` parity): chain-fetched
+    // history can be SPARSE (stride-sampled signatures; genuinely empty
+    // seconds). The estimator assumes a contiguous 1 s grid — its coarse
+    // autocorrelation windows then mix across hours-long holes and
+    // clip-pin. Keep the LONGEST segment bridged over gaps > 10 s (single
+    // missing seconds forward-filled below); fall back to the full tail
+    // when no segment is meaningfully dense, so dense recordings are
+    // untouched.
+    {
+        let mut bounds: Vec<(usize, usize)> = Vec::new(); // [start, end)
+        let mut seg_start = 0usize;
+        for i in 1..times.len() {
+            if times[i] - times[i - 1] > 10 {
+                bounds.push((seg_start, i));
+                seg_start = i;
+            }
+        }
+        bounds.push((seg_start, times.len()));
+        let best = bounds.iter().max_by_key(|(a, b)| b - a).copied().unwrap_or((0, times.len()));
+        if (best.1 - best.0) >= min_candles.max(20) && (best.1 - best.0) < times.len() {
+            let mut n_times: Vec<i64> = Vec::with_capacity(best.1 - best.0);
+            let mut n_rows: Vec<[f64; 8]> = Vec::with_capacity(best.1 - best.0);
+            let mut prev_t: Option<i64> = None;
+            let mut prev_row: Option<[f64; 8]> = None;
+            for i in best.0..best.1 {
+                let t = times[i];
+                if let (Some(pt), Some(pr)) = (prev_t, prev_row) {
+                    let gap = t - pt;
+                    if gap > 1 && gap <= 10 {
+                        for gt in pt + 1..t {
+                            // forward-fill: prev OHLC kept, zero volume
+                            let mut f = pr;
+                            f[4] = 0.0;
+                            f[5] = 0.0;
+                            f[6] = 0.0;
+                            n_times.push(gt);
+                            n_rows.push(f);
+                        }
+                    }
+                }
+                n_times.push(t);
+                n_rows.push(rows[i]);
+                prev_t = Some(t);
+                prev_row = Some(rows[i]);
+            }
+            times = n_times;
+            rows = n_rows;
+        }
+    }
     let duration = (times[times.len() - 1] - times[0] + 1) as f64;
-    match estimate::tape_stats(&tape(rows), duration) {
+    match estimate::tape_stats(&tape(&rows), duration) {
         Some(s) => estimate::to_overrides(&s, tau_vr, tau_scale),
         None => Overrides::new(),
     }

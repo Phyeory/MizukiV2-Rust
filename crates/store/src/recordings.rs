@@ -398,13 +398,21 @@ impl RecordingsDb {
         let mut st = c.prepare(
             "SELECT time, open, high, low, close, volume, buy_volume, sell_volume, pool_sol, 0.0
              FROM mint_history_candles
-             WHERE mint = ? AND time >= ? AND time < ? AND source = 'chain' ORDER BY time ASC",
+             WHERE mint = ? AND time >= ? AND time < ? AND source IN ('chain', 'watch')
+             ORDER BY time ASC, source DESC",
         )?;
         Ok(st.query_map(params![mint, lower, upper], candle_from_row)?.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
     /// Store chain-fetched candles (existing buckets kept); returns inserts.
     pub fn save_mint_history(&self, mint: &str, candles: &[Candle]) -> Result<usize> {
+        self.save_mint_history_source(mint, candles, "chain")
+    }
+
+    /// Store mint-history candles under an explicit source ('chain' tick-0
+    /// fetches, 'watch' screen-phase tails). The PK includes source, so the
+    /// two never collide; returns inserts.
+    pub fn save_mint_history_source(&self, mint: &str, candles: &[Candle], source: &str) -> Result<usize> {
         let mut c = rw(&self.path)?;
         c.execute_batch(SCHEMA)?;
         let tx = c.transaction()?;
@@ -414,7 +422,7 @@ impl RecordingsDb {
             n += tx.execute(
                 "INSERT OR IGNORE INTO mint_history_candles
                  (mint, time, open, high, low, close, volume, buy_volume, sell_volume, pool_sol, source, fetched_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'chain', ?)",
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 params![
                     mint,
                     k.time,
@@ -426,6 +434,7 @@ impl RecordingsDb {
                     k.buy_volume,
                     k.sell_volume,
                     k.pool_sol,
+                    source,
                     fetched
                 ],
             )?;

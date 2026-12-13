@@ -306,10 +306,15 @@ impl AutoFeed {
                 .map(|c| c.mint.clone())
                 .collect()
         };
-        let qcfg = QualityConfig::default();
-        let probes = batch.iter().map(|m| async {
-            let v = tokio::time::timeout(PROBE_TIMEOUT, screen::quality::probe(m, &qcfg)).await.ok();
-            (m.clone(), v)
+        let recordings = self.recordings.clone();
+        let probes = batch.iter().map(|m| {
+            let recordings = recordings.clone();
+            let qcfg = QualityConfig::default();
+            async move {
+                let db = recordings.as_ref();
+                let v = tokio::time::timeout(PROBE_TIMEOUT, screen::quality::probe_with_db(m, &qcfg, db)).await.ok();
+                (m.clone(), v)
+            }
         });
         futures_util::future::join_all(probes).await.into_iter().collect()
     }
