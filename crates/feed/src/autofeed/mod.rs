@@ -283,6 +283,29 @@ impl AutoFeed {
             cfg.min_holders,
             if cfg.organic_screen_enabled { "chain" } else { "off" }
         );
+        // Stale-dashboard guard (2026-12-08): the browser form is the source
+        // of truth for gates, and an old tab can push the GMGN-era 75k/750
+        // floors into the new pulse, which then looks "starved".
+        if cfg.min_mcap_usd > 50_000.0 || cfg.min_holders > 700 || cfg.min_liquidity_usd > 15_000.0 {
+            tracing::warn!(
+                "[AutoFeed] STALE GATES from dashboard: mcap>={:.0} liq>={:.0} holders>={} (backend pulse defaults are 20000/5000/150). Hard-refresh the dashboard (app.js?v=150) and re-save the autofeed panel, or the feed will look starved.",
+                cfg.min_mcap_usd,
+                cfg.min_liquidity_usd,
+                cfg.min_holders
+            );
+        }
+        // 2026-12-17: the opposite drift is just as costly — a cached tab
+        // from the 12-13 continuous-motion build pushes the relaxed $2.5k/60
+        // existence floors, which let mature low-flow tokens dominate the
+        // feed (and the V2 engine traded almost none of them).  Warn but do
+        // not override explicit config (the operator may be A/B testing).
+        if cfg.min_volume_usd < 20_000.0 || cfg.min_swaps < 250 {
+            tracing::warn!(
+                "[AutoFeed] LOOSE/STALE FLOW GATES: vol>={:.0} swaps>={} (backend tradeability defaults are 25000/300). A cached dashboard form from the 12-13 continuous-motion build may have pushed these — hard-refresh and re-save, or the feed will select low-flow tokens the engine rarely trades.",
+                cfg.min_volume_usd,
+                cfg.min_swaps
+            );
+        }
         self.event(
             "__config__",
             "config",
@@ -296,6 +319,7 @@ impl AutoFeed {
                     "min_holders": cfg.min_holders, "min_volume_usd": cfg.min_volume_usd, "min_swaps": cfg.min_swaps,
                     "min_live_volume_5m_usd": cfg.min_live_volume_5m_usd, "min_live_swaps_5m": cfg.min_live_swaps_5m,
                     "max_price_change_1h_pct": cfg.max_price_change_1h_pct, "max_price_change_5m_pct": cfg.max_price_change_5m_pct,
+                    "max_migrated_age_minutes": cfg.max_migrated_age_minutes,
                 },
                 "pulse": {
                     "poll_seconds": cfg.pulse_poll_seconds,

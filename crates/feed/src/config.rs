@@ -17,8 +17,10 @@ pub struct AutofeedConfig {
     pub max_mcap_usd: f64,
     pub min_liquidity_usd: f64,
     pub min_holders: i64,
-    /// 1 h existence floors (2026-12-13): the token must EXIST and have
-    /// traded; continuity is the tape probe's gap test.
+    /// 1 h active-flow floors (2026-12-17 tradeability restore): the
+    /// fresh-only pulse requires $25k / 300 swaps again; the 12-13
+    /// existence floors let mature low-flow tokens dominate the feed. The
+    /// tape probe's continuity test stays on as an additional quality check.
     pub min_volume_usd: f64,
     pub min_swaps: i64,
     /// Current-activity (5 m) floors; 0 derives them from the 1 h floors.
@@ -26,7 +28,8 @@ pub struct AutofeedConfig {
     pub min_live_volume_5m_usd: f64,
     pub min_live_swaps_5m: i64,
     pub min_migrated_age_minutes: f64,
-    /// 0 = no cap.
+    /// 2-hour freshness cap (2026-12-17): the V2 engine trades the volatile
+    /// post-migration phase; older tapes are finished movers.  0 = no cap.
     pub max_migrated_age_minutes: f64,
     pub max_price_change_1h_pct: Option<f64>,
     pub max_price_change_5m_pct: Option<f64>,
@@ -146,12 +149,12 @@ impl Default for AutofeedConfig {
             max_mcap_usd: 10_000_000.0,
             min_liquidity_usd: 5_000.0,
             min_holders: 150,
-            min_volume_usd: 2_500.0,
-            min_swaps: 60,
+            min_volume_usd: 25_000.0,
+            min_swaps: 300,
             min_live_volume_5m_usd: 150.0,
             min_live_swaps_5m: 8,
             min_migrated_age_minutes: 2.0,
-            max_migrated_age_minutes: 0.0,
+            max_migrated_age_minutes: 120.0,
             max_price_change_1h_pct: Some(300.0),
             max_price_change_5m_pct: Some(25.0),
             require_renounced_mint: true,
@@ -191,8 +194,8 @@ impl Default for AutofeedConfig {
             pulse_new_pool_pages: 2,
             pulse_backfill_enabled: true,
             pulse_backfill_poll_seconds: 30.0,
-            pulse_backfill_max_age_hours: 168.0,
-            pulse_max_token_age_hours: 168.0,
+            pulse_backfill_max_age_hours: 2.0,
+            pulse_max_token_age_hours: 2.0,
             pulse_min_unique_traders_1h: 12,
             pulse_direct_pool_min_age_hours: 6.0,
             feed_retry_seconds: 180.0,

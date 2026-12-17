@@ -463,6 +463,51 @@ mod tests {
     }
 
     #[test]
+    fn defaults_require_fresh_active_tokens() {
+        // 2026-12-17 tradeability defaults: fresh pool + active flow.
+        let cf = AutofeedConfig::default();
+        assert!(cf.min_volume_usd >= 25_000.0);
+        assert!(cf.min_swaps >= 300);
+        assert!(cf.pulse_max_token_age_hours > 0.0 && cf.pulse_max_token_age_hours <= 2.0);
+        assert!(cf.max_migrated_age_minutes > 0.0 && cf.max_migrated_age_minutes <= 120.0);
+        assert!(cf.pulse_backfill_max_age_hours > 0.0 && cf.pulse_backfill_max_age_hours <= 2.0);
+    }
+
+    #[test]
+    fn default_config_rejects_old_pool_age() {
+        // A 3-hour-old pool is rejected by the default 2 h freshness cap.
+        let now = 1_796_000_000.0;
+        let cf = AutofeedConfig::default();
+        let eff = Gates::user(&cf);
+        let old = {
+            let mut p = pair(now);
+            p["pairCreatedAt"] = json!((now - 3.0 * 3600.0) * 1000.0);
+            p
+        };
+        let w = WatchFacts { created_at: now - 3.0 * 3600.0, pumpfun_origin: Some(true), unique_traders_1h: 100 };
+        let reasons = gate_reasons(&old, &w, &cf, &eff, now);
+        assert!(
+            reasons.iter().any(|r| r.starts_with("age_old")) || reasons.iter().any(|r| r.starts_with("age_cap")),
+            "{reasons:?}"
+        );
+        let ready = Ready {
+            mint: String::new(),
+            pair: old,
+            rug: RugFacts {
+                total_holders: 900,
+                creator: "dev".into(),
+                mint_authority: Value::Null,
+                freeze_authority: Value::Null,
+                authorities_present: true,
+            },
+            gecko: json!({"source": "gecko_new_pool"}),
+            pool_owners: vec![],
+            pumpfun_origin: Some(true),
+        };
+        assert_eq!(to_candidate(&ready, &cf, &eff, now), Err("too_old".into()));
+    }
+
+    #[test]
     fn prefers_wsol_then_liquidity() {
         let pairs = vec![
             json!({"dexId": "pumpswap", "quoteToken": {"address": "X"}, "liquidity": {"usd": 9e6}, "id": 1}),

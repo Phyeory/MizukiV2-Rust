@@ -518,7 +518,7 @@ mod tests {
         let pair = json!({"baseToken": {"address": mint, "symbol": format!("T{i}")}, "dexId": "pumpswap",
             "marketCap": 50_000.0, "liquidity": {"usd": 20_000.0}, "volume": {"h1": vol, "m5": 5_000.0},
             "txns": {"h1": {"buys": 400, "sells": 300}, "m5": {"buys": 50, "sells": 40}},
-            "priceChange": {"h1": 10.0, "m5": 1.0}, "pairCreatedAt": (t - 7200.0) * 1000.0});
+            "priceChange": {"h1": 10.0, "m5": 1.0}, "pairCreatedAt": (t - 3600.0) * 1000.0});
         let rug = RugFacts {
             total_holders: 800,
             creator: format!("dev{i}"),

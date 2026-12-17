@@ -18,9 +18,6 @@ use tokio::sync::{broadcast, mpsc, watch};
 
 use crate::state::{AppState, lock};
 
-/// Seconds without a real trade (while every trader is flat) before the
-/// session stops itself.
-const NO_TRADE_STOP_S: f64 = 180.0;
 const TRIPWIRE_INTERVAL: Duration = Duration::from_secs(60);
 
 pub fn now() -> f64 {
@@ -39,6 +36,11 @@ pub struct LiveSession {
     pub engine_versions: Vec<u8>,
     pub rec_id: i64,
     pub calibration: Value,
+    /// Seconds without a real trade (while every trader is flat) before the
+    /// session stops itself.  DISABLED 2026-12-15 (Python parity): 0.0, so
+    /// a started tape is never terminated for silence/motion reasons; the
+    /// mcap floor, pool drain and rug tripwire still terminate sessions.
+    pub no_trade_stop_seconds: f64,
     stop: watch::Sender<Option<String>>,
     pub warmed: watch::Sender<bool>,
     out: broadcast::Sender<String>,
@@ -112,6 +114,7 @@ impl LiveSession {
             engine_versions: n.engine_versions,
             rec_id: n.rec_id,
             calibration: n.calibration,
+            no_trade_stop_seconds: 0.0,
             stop: watch::channel(None).0,
             warmed: watch::channel(false).0,
             out,
@@ -452,8 +455,8 @@ fn record_trade_event(app: &AppState, s: &LiveSession, v: &Value) {
     }
 }
 
-/// Stop an idle session: a trader's no-motion stop, or no real trade for
-/// 180 s while every trader is flat.
+/// Stop an idle session: a trader's no-motion stop, or (when
+/// `no_trade_stop_seconds` > 0) no real trade while every trader is flat.
 async fn idle_watch(s: Arc<LiveSession>) {
     while !s.is_cancelled() {
         tokio::time::sleep(Duration::from_secs(5)).await;
@@ -462,7 +465,7 @@ async fn idle_watch(s: Arc<LiveSession>) {
             return;
         }
         let quiet = now() - *lock(&s.last_real_trade);
-        if quiet > NO_TRADE_STOP_S && s.traders_flat() {
+        if s.no_trade_stop_seconds > 0.0 && quiet > s.no_trade_stop_seconds && s.traders_flat() {
             tracing::info!(mint = %s.mint, "[LIVE] no real trades for {quiet:.0}s — stopping");
             s.stop("no_trade_volume");
             return;

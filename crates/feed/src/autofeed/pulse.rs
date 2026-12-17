@@ -13,20 +13,12 @@ use super::{AutoFeed, bump, now};
 use crate::candidate::{Ready, RugFacts, best_pumpswap, gate_reasons};
 use crate::tune;
 
-/// Backfill rotation: (kind, argument, page).
-const BACKFILL: [(&str, &str, u32); 9] = [
-    ("trending", "1h", 1),
-    ("trending", "1h", 2),
-    ("trending", "24h", 1),
-    ("trending", "24h", 2),
-    ("trending", "6h", 1),
-    ("top", "h24_volume_usd_desc", 1),
-    ("top", "h24_volume_usd_desc", 2),
-    // 2026-12-13: page 3 of the 1h board + page 2 of 6h — a mover that
-    // fell off p1/p2 during a burst previously had no path back in.
-    ("trending", "1h", 3),
-    ("trending", "6h", 2),
-];
+/// Backfill rotation: (kind, argument, page).  FRESH boards only
+/// (2026-12-17): the 6h / 24h / top-h24-volume boards were dominated by
+/// pools older than the 2 h freshness cap, so only the 5m and 1h trending
+/// pages rotate.
+const BACKFILL: [(&str, &str, u32); 5] =
+    [("trending", "5m", 1), ("trending", "1h", 1), ("trending", "5m", 2), ("trending", "1h", 2), ("trending", "1h", 3)];
 const REFRESH_BATCH: usize = 90;
 const RUG_FRESH_S: f64 = 300.0;
 
@@ -310,5 +302,22 @@ impl AutoFeed {
             .collect();
         st.pulse.total_emitted += rows.len() as u64;
         rows
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BACKFILL;
+
+    #[test]
+    fn backfill_boards_are_fresh_only() {
+        assert!(BACKFILL.contains(&("trending", "1h", 1)));
+        assert!(BACKFILL.contains(&("trending", "1h", 2)));
+        assert!(BACKFILL.contains(&("trending", "5m", 1)));
+        assert!(BACKFILL.len() >= 4);
+        // 2026-12-17: fresh boards only — the 6h/24h/top-volume boards
+        // carried mature pools that the 2 h freshness cap rejects anyway.
+        assert!(!BACKFILL.iter().any(|(kind, _, _)| *kind == "top"));
+        assert!(!BACKFILL.iter().any(|(_, arg, _)| *arg == "6h" || *arg == "24h"));
     }
 }
